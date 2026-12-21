@@ -515,3 +515,34 @@ kbd {
     text-align: center;
   }
 }
+
+/* Switch Avant / Après rénovation (haut centre) */
+.era-switch {
+  position: fixed;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10;
+  padding: 6px;
+  display: flex;
+  gap: 6px;
+}
+.era-btn {
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  padding: 8px 18px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+}
+.era-btn:hover { background: rgba(255, 255, 255, 0.1); }
+.era-btn.active {
+  background: var(--accent-soft);
+  border-color: rgba(229, 179, 101, 0.5);
+  color: #f7dca8;
+}
+@media (max-width: 640px) { .era-switch { top: 76px; } }

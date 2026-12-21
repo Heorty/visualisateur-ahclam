@@ -11,6 +11,7 @@ import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 // Conversion Blender (X, Y) → Three.js : x = 6,575 − Y ; z = −X ; y = hauteur.
 // ============================================================
 const MODEL_URL = './salle_d3_parcours_v3.glb';
+const RUINE_URL = './salle_d3_ruine.glb';  // état avant rénovation (ruine)
 const EYE_HEIGHT = 1.60;
 const ROOM_W = 13.15;   // largeur (Blender Y)
 const ROOM_L = 20.28;   // longueur (Blender X)
@@ -146,6 +147,7 @@ entranceFill.position.set(-1.5, 4.5, 8);
 scene.add(entranceFill);
 
 // Appoints chauds suspendus le long de l'allée centrale (repères, non issus du GLB)
+const parcoursLights = [];   // lumières propres à l'état « après » (parcours)
 const lanternPositions = [
   { x: 0, y: 3.4, z: -4.5, intensity: 14, distance: 14 },
   { x: 0, y: 3.4, z: -10.1, intensity: 16, distance: 16 },
@@ -155,6 +157,7 @@ for (const l of lanternPositions) {
   const pl = new THREE.PointLight('#ffd8a3', l.intensity, l.distance, 1.6);
   pl.position.set(l.x, l.y, l.z);
   scene.add(pl);
+  parcoursLights.push(pl);
 }
 
 // Accent chaud discret sur la pièce phare (fond de la salle)
@@ -163,6 +166,7 @@ stageAccent.position.set(MODEL_OFFSET_X - 8.0, 3.8, -18.5);
 stageAccent.target.position.set(MODEL_OFFSET_X - 8.0, 0.9, -18.5);
 scene.add(stageAccent);
 scene.add(stageAccent.target);
+parcoursLights.push(stageAccent);
 
 // ============================================================
 // État de la caméra & navigation
@@ -422,8 +426,10 @@ dracoLoader.setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.170.0/examples/
 const gltfLoader = new GLTFLoader(loadingManager);
 gltfLoader.setDRACOLoader(dracoLoader);
 
-gltfLoader.load(
-  MODEL_URL,
+const eraModels = {};
+function loadEra(era, url) {
+ gltfLoader.load(
+  url,
   (gltf) => {
     const model = gltf.scene;
     model.traverse((child) => {
@@ -460,6 +466,8 @@ gltfLoader.load(
     // Repère Blender → Three.js : pivot +90° autour de Y puis décalage (voir configuration)
     model.rotation.y = Math.PI / 2;
     model.position.x = MODEL_OFFSET_X;
+    model.visible = (era === currentEra);
+    eraModels[era] = model;
     scene.add(model);
   },
   (xhr) => {
@@ -478,9 +486,26 @@ gltfLoader.load(
   (err) => {
     console.error('Erreur GLTFLoader :', err);
     progressStatus.textContent = 'Erreur : vérifiez que le fichier .glb est accessible.';
-    showToast('Échec du chargement de salle_d3_parcours_v3.glb', 5000);
+    showToast('Échec du chargement de ' + url, 5000);
   }
-);
+ );
+}
+let currentEra = 'apres';
+loadEra('apres', MODEL_URL);
+loadEra('avant', RUINE_URL);
+
+function setEra(era) {
+  currentEra = era;
+  for (const k in eraModels) eraModels[k].visible = (k === era);
+  parcoursLights.forEach((l) => { l.visible = (era === 'apres'); });
+  document.querySelectorAll('.era-btn').forEach((b) => {
+    const on = b.dataset.era === era;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-pressed', on);
+  });
+  showToast(era === 'avant' ? 'État avant rénovation (ruine)' : 'Après rénovation : parcours v3', 1800);
+}
+document.querySelectorAll('.era-btn').forEach((b) => b.addEventListener('click', () => setEra(b.dataset.era)));
 
 // ============================================================
 // Contrôles Clavier (AZERTY & QWERTY via event.code)

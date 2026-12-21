@@ -45,3 +45,7 @@ Puis ouvrir `http://localhost:8000`.
 2. Aller dans **Settings → Pages**.
 3. Sélectionner **Deploy from a branch** → branche `main` → dossier `/ (root)`.
 4. Le visualiseur sera accessible à l'adresse : `https://heorty.github.io/visualisateur-ahclam/`
+
+## Avant / Après rénovation
+
+Le bouton **Avant / Après** (haut de l'écran) bascule entre la ruine actuelle (`salle_d3_ruine.glb`, exportée d'une copie de `Salle_D3_ruine_v1.blend`) et le parcours v3 (`salle_d3_parcours_v3.glb`). Les lumières du parcours sont coupées dans l'état « Avant ». Script d'export de la ruine : `modelisation etat actuel/ruine/export_ruine_glb.py` (dépôt local).
