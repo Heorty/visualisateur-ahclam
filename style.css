@@ -545,4 +545,22 @@ kbd {
   border-color: rgba(229, 179, 101, 0.5);
   color: #f7dca8;
 }
-@media (max-width: 640px) { .era-switch { top: 76px; } }
+@media (max-width: 640px) {
+  /* Mobile : en bas à gauche, au-dessus de la barre de points de vue, cibles tactiles >= 44 px */
+  .era-switch {
+    top: auto;
+    left: 10px;
+    transform: none;
+    bottom: calc(max(12px, env(safe-area-inset-bottom)) + 58px);
+    padding: 4px;
+    gap: 4px;
+    border-radius: 12px;
+  }
+  .era-btn {
+    min-height: 44px;
+    min-width: 76px;
+    font-size: 14px;
+    padding: 0 16px;
+    touch-action: manipulation;
+  }
+}
