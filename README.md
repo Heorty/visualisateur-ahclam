@@ -25,7 +25,7 @@ Version reprise du visualiseur de l'amphi du cloître ([Heorty/visualisateur-amp
 
 ## Modèle 3D
 
-Le `.glb` est une **copie allégée** du fichier Blender `Salle_D3_parcours_v2.blend` (parcours v3 : collection `Parcours_v3`), sans les éléments extérieurs (abbaye, cadastre, orthophoto), sans lumières ni caméras, sans animations, sans les textes 3D (panneaux et frises), avec compression Draco. Le fichier Blender source n'est pas modifié.
+Le `.glb` est une **copie allégée** du fichier Blender `Salle_D3_parcours_v2.blend` (parcours v3 : collection `Parcours_v3`), sans les éléments extérieurs (abbaye, cadastre, orthophoto), sans lumières ni caméras, sans animations, sans les textes 3D (panneaux et frises), sans les silhouettes fictives, avec plafond, couleurs de base des matériaux et compression Draco. Script : `parcours_v3b_couleurs_export.py` (dépôt local, dossier modelisation parcours v2). Le fichier Blender source n'est pas modifié.
 
 Repère : X ∈ [0 ; 20,28] m du pignon d'entrée au pignon du fond, Y ∈ [0 ; 13,15] m du mur des fenêtres au mur opposé. Dans `app.js`, la conversion Blender → Three.js est faite par `bl(x, y)`.
 
