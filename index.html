@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Salle D3 — Visualiseur 3D · Parcours v3</title>
+  <meta name="description" content="Visite virtuelle interactive en 3D de la salle D3 (abbaye de Cluny) — parcours de visite v3." />
+  <link rel="stylesheet" href="style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <!-- Scène 3D WebGL -->
+  <canvas id="scene-canvas" aria-label="Scène 3D de la salle D3"></canvas>
+
+  <!-- Écran de chargement -->
+  <div id="loading-screen" role="status" aria-live="polite">
+    <div class="loading-card">
+      <div class="loading-badge">ENSAM · Abbaye de Cluny</div>
+      <h1>Salle D3</h1>
+      <p class="loading-subtitle">Chargement du modèle 3D de la salle D3…</p>
+      <div class="progress-track">
+        <div id="progress-bar" class="progress-bar"></div>
+      </div>
+      <div class="progress-meta">
+        <span id="progress-status">Initialisation…</span>
+        <span id="progress-percent">0 %</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- En-tête discret (haut gauche) -->
+  <header class="hud-title glass">
+    <span class="hud-eyebrow">Visite virtuelle 3D</span>
+    <strong>Salle D3 · Parcours v3</strong>
+  </header>
+
+  <!-- Mini-carte interactive (haut droite) -->
+  <aside id="minimap-panel" class="minimap-panel glass" aria-label="Plan interactif de la salle">
+    <div class="minimap-header">
+      <span>Plan 2D</span>
+      <button id="btn-minimap-toggle" class="icon-btn" type="button" title="Réduire / Agrandir la mini-carte" aria-expanded="true">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M5 12h14" />
+        </svg>
+      </button>
+    </div>
+    <div class="minimap-body">
+      <canvas id="minimap-canvas" width="150" height="320" title="Cliquer sur le plan pour se téléporter"></canvas>
+      <p class="minimap-hint">Cliquer pour se téléporter</p>
+    </div>
+  </aside>
+
+  <!-- Bouton Gyroscope (mobile / appareils tactiles) -->
+  <button id="btn-gyro" class="gyro-btn glass" type="button" aria-pressed="false" title="Activer / désactiver le gyroscope">
+    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+      <circle cx="12" cy="12" r="9" />
+      <ellipse cx="12" cy="12" rx="9" ry="3.5" />
+      <path d="M12 3a13 13 0 0 1 0 18M12 3a13 13 0 0 0 0 18" />
+    </svg>
+    <span>Gyro</span>
+  </button>
+
+  <!-- Barre de presets (bas gauche) -->
+  <nav class="presets-bar glass" aria-label="Points de vue">
+    <button class="preset-btn active" type="button" data-preset="entree">Accueil</button>
+    <button class="preset-btn" type="button" data-preset="stations">Stations</button>
+    <button class="preset-btn" type="button" data-preset="phare">Pièce phare</button>
+    <button class="preset-btn" type="button" data-preset="ensemble">Vue d'ensemble</button>
+  </nav>
+
+  <!-- Actions rapides (bas droite) -->
+  <div class="actions-bar glass">
+    <button id="btn-help" class="action-btn" type="button" title="Aide et contrôles">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+        <circle cx="12" cy="12" r="10" />
+        <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
+        <line x1="12" y1="17" x2="12.01" y2="17" />
+      </svg>
+      <span>Aide</span>
+    </button>
+    <button id="btn-pointerlock" class="action-btn" type="button" title="Mode immersion souris (verrouillage du curseur)">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+        <circle cx="12" cy="12" r="3" />
+        <path d="M12 2v4M12 18v4M2 12h4M18 12h4" />
+      </svg>
+      <span>Immersion</span>
+    </button>
+    <button id="btn-fullscreen" class="action-btn" type="button" title="Plein écran">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3" />
+      </svg>
+      <span>Plein écran</span>
+    </button>
+  </div>
+
+  <!-- Indicateur de réticule en mode PointerLock -->
+  <div id="reticle" class="reticle" aria-hidden="true"></div>
+
+  <!-- Toast d'information -->
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <!-- Fenêtre d'aide -->
+  <div id="help-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="help-title">
+    <div class="modal-card glass">
+      <div class="modal-header">
+        <h2 id="help-title">Contrôles &amp; Navigation</h2>
+        <button id="btn-help-close" class="icon-btn" type="button" aria-label="Fermer l'aide">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M18 6L6 18M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="control-row">
+          <div class="keys"><kbd>Z</kbd> / <kbd>W</kbd> / <kbd>↑</kbd></div>
+          <span>Avancer</span>
+        </div>
+        <div class="control-row">
+          <div class="keys"><kbd>S</kbd> / <kbd>↓</kbd></div>
+          <span>Reculer</span>
+        </div>
+        <div class="control-row">
+          <div class="keys"><kbd>Q</kbd> / <kbd>A</kbd> / <kbd>←</kbd></div>
+          <span>Déplacement latéral gauche</span>
+        </div>
+        <div class="control-row">
+          <div class="keys"><kbd>D</kbd> / <kbd>→</kbd></div>
+          <span>Déplacement latéral droit</span>
+        </div>
+        <div class="control-row">
+          <div class="keys"><kbd>Shift</kbd></div>
+          <span>Déplacement rapide</span>
+        </div>
+        <div class="control-row">
+          <div class="keys">Clic + glisser</div>
+          <span>Regarder autour de soi (360°)</span>
+        </div>
+        <div class="control-row">
+          <div class="keys">Double-clic / Immersion</div>
+          <span>Mode caméra libre (<code>Échap</code> pour quitter)</span>
+        </div>
+        <div class="control-row">
+          <div class="keys">Mini-carte</div>
+          <span>Cliquer sur le plan pour se téléporter</span>
+        </div>
+        <p class="modal-note">
+          Hauteur des yeux fixée à <strong>1,60 m</strong>. Compatible automatiquement <strong>AZERTY</strong> et <strong>QWERTY</strong>.
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,895 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+
+// ============================================================
+// Configuration géométrique — salle D3, parcours de visite v3
+// Le GLB est exporté de Blender (Z-up) : X ∈ [0, 20,28] = pignon d'entrée → pignon du fond,
+// Y ∈ [0, 13,15] = mur des fenêtres → mur opposé, Z = hauteur (sol Z = 0).
+// Dans la scène Three.js le modèle est pivoté de +90° autour de Y et décalé de +6,575 m en X,
+// pour que l'entrée soit en Z = 0 et le fond en Z = -20,28 (axe long vers -Z, comme l'ancien visualiseur).
+// Conversion Blender (X, Y) → Three.js : x = 6,575 − Y ; z = −X ; y = hauteur.
+// ============================================================
+const MODEL_URL = './salle_d3_parcours_v3.glb';
+const EYE_HEIGHT = 1.60;
+const ROOM_W = 13.15;   // largeur (Blender Y)
+const ROOM_L = 20.28;   // longueur (Blender X)
+const MODEL_OFFSET_X = ROOM_W / 2;
+
+// Coordonnées de plan Blender (X, Y) → position Three.js à hauteur des yeux
+function bl(xb, yb) {
+  return new THREE.Vector3(MODEL_OFFSET_X - yb, EYE_HEIGHT, -xb);
+}
+
+const GALLERY = {
+  wallMinX: -ROOM_W / 2,
+  wallMaxX: ROOM_W / 2,
+  wallMaxZ: 0.0,       // Pignon d'entrée
+  wallMinZ: -ROOM_L,   // Pignon du fond (pièce phare)
+  // Limites de déplacement (garde-fous intérieurs)
+  walkMinX: -ROOM_W / 2 + 0.6,
+  walkMaxX:  ROOM_W / 2 - 0.6,
+  walkMaxZ: -0.6,
+  walkMinZ: -ROOM_L + 0.6,
+};
+
+// Points de vue prédéfinis (coordonnées de plan, puis conversion)
+const PRESETS = {
+  entree: {
+    label: 'Accueil',
+    pos: bl(0.9, 8.5),        // juste après la porte, face à l'écran 180°
+    target: bl(4.3, 8.8),
+  },
+  stations: {
+    label: 'Stations',
+    pos: bl(7.0, 3.0),        // allée côté fenêtres, vers l'atelier central
+    target: bl(11.0, 6.0),
+  },
+  phare: {
+    label: 'Pièce phare',
+    pos: bl(13.5, 7.9),       // dans l'axe, vers la machine du fond
+    target: bl(19.5, 8.0),
+  },
+  ensemble: {
+    label: "Vue d'ensemble",
+    pos: bl(1.2, 1.2),        // coin entrée / fenêtres
+    target: bl(19.0, 9.0),
+  },
+};
+
+// Ouvertures pour la mini-carte (coordonnées Three.js)
+const MAP_OPENINGS = [
+  // Porte d'entrée (pignon d'entrée, Blender Y ∈ [9,5 ; 12,65])
+  { side: 'front', x1: MODEL_OFFSET_X - 12.65, x2: MODEL_OFFSET_X - 9.5, color: '#e5b365' },
+  // Porte du mur opposé (Blender X ∈ [1,53 ; 2,77], Y = 13,15)
+  { side: 'left', z1: -1.53, z2: -2.77, color: '#64b5f6' },
+  // Mur des fenêtres (Blender Y = 0, X ∈ [0,16 ; 20,12])
+  { side: 'right', z1: -0.16, z2: -20.12, color: '#9fd3ff' },
+];
+
+// ============================================================
+// Éléments DOM
+// ============================================================
+const canvas = document.getElementById('scene-canvas');
+const loadingScreen = document.getElementById('loading-screen');
+const progressBar = document.getElementById('progress-bar');
+const progressPercent = document.getElementById('progress-percent');
+const progressStatus = document.getElementById('progress-status');
+
+const minimapPanel = document.getElementById('minimap-panel');
+const minimapCanvas = document.getElementById('minimap-canvas');
+const minimapCtx = minimapCanvas.getContext('2d');
+const btnMinimapToggle = document.getElementById('btn-minimap-toggle');
+
+const presetButtons = Array.from(document.querySelectorAll('.preset-btn'));
+const btnHelp = document.getElementById('btn-help');
+const btnHelpClose = document.getElementById('btn-help-close');
+const helpModal = document.getElementById('help-modal');
+const btnFullscreen = document.getElementById('btn-fullscreen');
+const btnPointerLock = document.getElementById('btn-pointerlock');
+const btnGyro = document.getElementById('btn-gyro');
+const reticle = document.getElementById('reticle');
+const toastEl = document.getElementById('toast');
+
+// ============================================================
+// Initialisation Three.js
+// ============================================================
+const renderer = new THREE.WebGLRenderer({
+  canvas,
+  antialias: true,
+  powerPreference: 'high-performance',
+});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#cfd8e3');
+scene.fog = new THREE.Fog('#cfd8e3', 38, 78);
+
+const camera = new THREE.PerspectiveCamera(
+  62,
+  window.innerWidth / window.innerHeight,
+  0.08,
+  120
+);
+camera.rotation.order = 'YXZ';
+
+// Éclairage : lumière naturelle depuis les fenêtres (mur à +X), fond chaud, appoint d'entrée
+const hemiLight = new THREE.HemisphereLight('#eef4ff', '#8f7d67', 0.95);
+hemiLight.position.set(0, 8, -10);
+scene.add(hemiLight);
+
+// Lumière des fenêtres (côté +X de la scène)
+const archDaylight = new THREE.DirectionalLight('#f6f8ff', 1.35);
+archDaylight.position.set(30, 6.5, -10);
+archDaylight.target.position.set(0, 1.0, -10);
+archDaylight.castShadow = true;
+archDaylight.shadow.mapSize.set(1024, 1024);
+archDaylight.shadow.camera.near = 1;
+archDaylight.shadow.camera.far = 70;
+archDaylight.shadow.camera.left = -14;
+archDaylight.shadow.camera.right = 14;
+archDaylight.shadow.camera.top = 12;
+archDaylight.shadow.camera.bottom = -12;
+archDaylight.shadow.bias = -0.0005;
+scene.add(archDaylight);
+scene.add(archDaylight.target);
+
+// Contre-éclairage doux depuis l'entrée
+const entranceFill = new THREE.DirectionalLight('#fff2df', 0.55);
+entranceFill.position.set(-1.5, 4.5, 8);
+scene.add(entranceFill);
+
+// Appoints chauds suspendus le long de l'allée centrale (repères, non issus du GLB)
+const lanternPositions = [
+  { x: 0, y: 3.4, z: -4.5, intensity: 14, distance: 14 },
+  { x: 0, y: 3.4, z: -10.1, intensity: 16, distance: 16 },
+  { x: 0, y: 3.4, z: -16.0, intensity: 14, distance: 14 },
+];
+for (const l of lanternPositions) {
+  const pl = new THREE.PointLight('#ffd8a3', l.intensity, l.distance, 1.6);
+  pl.position.set(l.x, l.y, l.z);
+  scene.add(pl);
+}
+
+// Accent chaud discret sur la pièce phare (fond de la salle)
+const stageAccent = new THREE.SpotLight('#ffdfb0', 18, 12, Math.PI / 4, 0.55, 1.4);
+stageAccent.position.set(MODEL_OFFSET_X - 8.0, 3.8, -18.5);
+stageAccent.target.position.set(MODEL_OFFSET_X - 8.0, 0.9, -18.5);
+scene.add(stageAccent);
+scene.add(stageAccent.target);
+
+// ============================================================
+// État de la caméra & navigation
+// ============================================================
+let yaw = 0;
+let pitch = 0;
+const velocity = new THREE.Vector3();
+const pressedKeys = new Set();
+
+let isDragging = false;
+let lastPointerX = 0;
+let lastPointerY = 0;
+const DRAG_SENSITIVITY = 0.0028;
+const LOCK_SENSITIVITY = 0.0021;
+const WALK_SPEED = 4.2;
+const SPRINT_MULTIPLIER = 1.9;
+const DAMPING = 10.5;
+
+// Animation de transition fluide (lerp)
+let transition = null; // { startPos, endPos, startYaw, endYaw, startPitch, endPitch, elapsed, duration }
+
+// ============================================================
+// État du gyroscope (DeviceOrientationEvent — horizon verrouillé)
+// ============================================================
+let gyroEnabled = false;
+let gyroCalibrated = false;
+let gyroYawOffset = 0;
+let gyroDesiredYaw = null;
+let gyroLatestEvent = null;
+
+const gyroEuler = new THREE.Euler();
+const gyroQ1 = new THREE.Quaternion(-Math.sqrt(0.5), 0, 0, Math.sqrt(0.5)); // -PI/2 autour de X (caméra arrière)
+const gyroRawQuat = new THREE.Quaternion();
+const gyroFwd = new THREE.Vector3();
+const camForward = new THREE.Vector3();
+let gyroSnapNextFrame = false;
+
+// Extrait yaw & pitch directement depuis le vecteur de visée de la caméra arrière :
+// indépendant de screen.orientation.angle et garantit un horizon toujours horizontal (roll = 0).
+function computeGyroAngles(event) {
+  const alpha = event.alpha ? THREE.MathUtils.degToRad(event.alpha) : 0;
+  const beta = event.beta ? THREE.MathUtils.degToRad(event.beta) : 0;
+  const gamma = event.gamma ? THREE.MathUtils.degToRad(event.gamma) : 0;
+
+  gyroEuler.set(beta, alpha, -gamma, 'YXZ');
+  gyroRawQuat.setFromEuler(gyroEuler);
+  gyroRawQuat.multiply(gyroQ1);
+
+  gyroFwd.set(0, 0, -1).applyQuaternion(gyroRawQuat);
+  const horizSq = gyroFwd.x * gyroFwd.x + gyroFwd.z * gyroFwd.z;
+  const pitchAngle = THREE.MathUtils.clamp(
+    Math.asin(THREE.MathUtils.clamp(gyroFwd.y, -0.99, 0.99)),
+    -1.35,
+    1.35
+  );
+  // Si l'appareil regarde presque verticalement, on ne recalcule pas le yaw
+  const yawAngle = horizSq > 1e-4 ? Math.atan2(-gyroFwd.x, -gyroFwd.z) : null;
+  return { yaw: yawAngle, pitch: pitchAngle };
+}
+
+function onDeviceOrientation(event) {
+  if (event.alpha === null && event.beta === null && event.gamma === null) return;
+  gyroLatestEvent = event;
+  if (!gyroCalibrated) {
+    const a = computeGyroAngles(event);
+    if (a.yaw === null) return;
+    const desired = gyroDesiredYaw !== null ? gyroDesiredYaw : yaw;
+    gyroYawOffset = desired - a.yaw;
+    gyroDesiredYaw = null;
+    gyroCalibrated = true;
+    gyroSnapNextFrame = true;
+  }
+}
+
+function disableGyro(showMessage = false) {
+  if (!gyroEnabled) return;
+  gyroEnabled = false;
+  gyroCalibrated = false;
+  gyroDesiredYaw = null;
+  gyroSnapNextFrame = false;
+  window.removeEventListener('deviceorientation', onDeviceOrientation);
+  if (btnGyro) {
+    btnGyro.classList.remove('active');
+    btnGyro.setAttribute('aria-pressed', 'false');
+  }
+  applyCamera();
+  if (showMessage) {
+    showToast('Gyroscope désactivé — glisser tactile actif');
+  }
+}
+
+async function enableGyro() {
+  if (typeof window.DeviceOrientationEvent === 'undefined') {
+    showToast('Gyroscope non pris en charge sur cet appareil.', 3000);
+    return;
+  }
+
+  // Permission obligatoire sur iOS 13+ (Safari)
+  if (typeof window.DeviceOrientationEvent.requestPermission === 'function') {
+    try {
+      const response = await window.DeviceOrientationEvent.requestPermission();
+      if (response !== 'granted') {
+        showToast('Accès au gyroscope refusé.', 3000);
+        return;
+      }
+    } catch {
+      showToast('Impossible d’activer le gyroscope.', 3000);
+      return;
+    }
+  }
+
+  gyroCalibrated = false;
+  gyroDesiredYaw = yaw;
+  gyroLatestEvent = null;
+  gyroSnapNextFrame = false;
+  gyroEnabled = true;
+  transition = null;
+
+  window.addEventListener('deviceorientation', onDeviceOrientation);
+
+  if (btnGyro) {
+    btnGyro.classList.add('active');
+    btnGyro.setAttribute('aria-pressed', 'true');
+  }
+  showToast('Gyroscope actif — bougez la tablette ou le téléphone');
+}
+
+function anglesFromLookAt(from, target) {
+  const dir = new THREE.Vector3().subVectors(target, from).normalize();
+  const targetYaw = Math.atan2(-dir.x, -dir.z);
+  const clampedY = THREE.MathUtils.clamp(dir.y, -0.99, 0.99);
+  const targetPitch = Math.asin(clampedY);
+  return { yaw: targetYaw, pitch: targetPitch };
+}
+
+function shortestAngleDelta(from, to) {
+  let delta = (to - from + Math.PI) % (Math.PI * 2);
+  if (delta < 0) delta += Math.PI * 2;
+  return delta - Math.PI;
+}
+
+function clampToGallery(pos) {
+  pos.x = THREE.MathUtils.clamp(pos.x, GALLERY.walkMinX, GALLERY.walkMaxX);
+  pos.z = THREE.MathUtils.clamp(pos.z, GALLERY.walkMinZ, GALLERY.walkMaxZ);
+  pos.y = EYE_HEIGHT;
+}
+
+function applyCamera() {
+  camera.rotation.y = yaw;
+  camera.rotation.x = pitch;
+  camera.rotation.z = 0;
+}
+
+function setPresetImmediate(key) {
+  const p = PRESETS[key];
+  if (!p) return;
+  camera.position.copy(p.pos);
+  clampToGallery(camera.position);
+  const a = anglesFromLookAt(camera.position, p.target);
+  yaw = a.yaw;
+  pitch = a.pitch;
+  applyCamera();
+  setActivePresetButton(key);
+}
+
+function goToPreset(key, duration = 0.95) {
+  const p = PRESETS[key];
+  if (!p) return;
+  const endPos = p.pos.clone();
+  clampToGallery(endPos);
+  const a = anglesFromLookAt(endPos, p.target);
+  if (gyroEnabled) {
+    gyroDesiredYaw = a.yaw;
+    gyroCalibrated = false;
+  }
+  transition = {
+    startPos: camera.position.clone(),
+    endPos,
+    startYaw: yaw,
+    endYaw: yaw + shortestAngleDelta(yaw, a.yaw),
+    startPitch: pitch,
+    endPitch: a.pitch,
+    elapsed: 0,
+    duration,
+  };
+  velocity.set(0, 0, 0);
+  setActivePresetButton(key);
+}
+
+function teleportTo(x, z, duration = 0.85) {
+  const endPos = new THREE.Vector3(x, EYE_HEIGHT, z);
+  clampToGallery(endPos);
+  transition = {
+    startPos: camera.position.clone(),
+    endPos,
+    startYaw: yaw,
+    endYaw: yaw,
+    startPitch: pitch,
+    endPitch: pitch,
+    elapsed: 0,
+    duration,
+  };
+  velocity.set(0, 0, 0);
+  setActivePresetButton(null);
+}
+
+function setActivePresetButton(activeKey) {
+  for (const btn of presetButtons) {
+    btn.classList.toggle('active', btn.dataset.preset === activeKey);
+  }
+}
+
+let toastTimer = null;
+function showToast(msg, ms = 2400) {
+  toastEl.textContent = msg;
+  toastEl.classList.add('visible');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    toastEl.classList.remove('visible');
+  }, ms);
+}
+
+// Position initiale
+setPresetImmediate('entree');
+
+// ============================================================
+// Chargement du modèle GLB (avec support Draco)
+// ============================================================
+const loadingManager = new THREE.LoadingManager();
+
+loadingManager.onProgress = (_url, itemsLoaded, itemsTotal) => {
+  const ratio = itemsTotal > 0 ? itemsLoaded / itemsTotal : 0;
+  const pct = Math.round(ratio * 100);
+  progressBar.style.width = `${pct}%`;
+  progressPercent.textContent = `${pct} %`;
+  progressStatus.textContent = 'Préparation de la scène…';
+};
+
+loadingManager.onLoad = () => {
+  progressBar.style.width = '100%';
+  progressPercent.textContent = '100 %';
+  progressStatus.textContent = 'Prêt !';
+  setTimeout(() => {
+    loadingScreen.classList.add('fade-out');
+  }, 260);
+};
+
+loadingManager.onError = (url) => {
+  console.error('Erreur de chargement :', url);
+  progressStatus.textContent = 'Erreur de chargement du modèle.';
+  showToast('Impossible de charger le modèle 3D.', 4000);
+};
+
+const dracoLoader = new DRACOLoader(loadingManager);
+dracoLoader.setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/');
+
+const gltfLoader = new GLTFLoader(loadingManager);
+gltfLoader.setDRACOLoader(dracoLoader);
+
+gltfLoader.load(
+  MODEL_URL,
+  (gltf) => {
+    const model = gltf.scene;
+    model.traverse((child) => {
+      if (child.isMesh) {
+        const name = child.name || '';
+        // Masquer l'ancien texte 3D des écrans pour éviter toute superposition
+        if (/^Texte_Ecran_Public_/i.test(name)) {
+          child.visible = false;
+          return;
+        }
+        const isGlass = /Vitre|Verre|Oculus_Vitre|Lanterne_.*_Verre/i.test(name);
+        if (!isGlass) {
+          child.castShadow = true;
+          child.receiveShadow = true;
+        }
+        if (child.material && child.material.isMeshStandardMaterial) {
+          child.material.envMapIntensity = 0.7;
+          if (/Mat_Vitre_Jour/i.test(child.material.name || '')) {
+            child.material.emissiveIntensity = Math.max(child.material.emissiveIntensity || 0, 0.85);
+          }
+          // Fond bleu homogène sur les toiles d'écrans (tranches & dos)
+          if (/^Ecran_Toile_Public_/i.test(name)) {
+            child.material = new THREE.MeshStandardMaterial({
+              color: new THREE.Color('#0f3d8f'),
+              emissive: new THREE.Color('#0f3d8f'),
+              emissiveIntensity: 0.45,
+              roughness: 0.55,
+              metalness: 0.0,
+            });
+          }
+        }
+      }
+    });
+    // Repère Blender → Three.js : pivot +90° autour de Y puis décalage (voir configuration)
+    model.rotation.y = Math.PI / 2;
+    model.position.x = MODEL_OFFSET_X;
+    scene.add(model);
+  },
+  (xhr) => {
+    if (xhr.lengthComputable && xhr.total > 0) {
+      const pct = Math.min(98, Math.round((xhr.loaded / xhr.total) * 100));
+      progressBar.style.width = `${pct}%`;
+      progressPercent.textContent = `${pct} %`;
+      const loadedMb = (xhr.loaded / 1048576).toFixed(1);
+      const totalMb = (xhr.total / 1048576).toFixed(1);
+      progressStatus.textContent = `Téléchargement… ${loadedMb} / ${totalMb} Mo`;
+    } else if (xhr.loaded > 0) {
+      const loadedMb = (xhr.loaded / 1048576).toFixed(1);
+      progressStatus.textContent = `Téléchargement… ${loadedMb} Mo`;
+    }
+  },
+  (err) => {
+    console.error('Erreur GLTFLoader :', err);
+    progressStatus.textContent = 'Erreur : vérifiez que le fichier .glb est accessible.';
+    showToast('Échec du chargement de salle_d3_parcours_v3.glb', 5000);
+  }
+);
+
+// ============================================================
+// Contrôles Clavier (AZERTY & QWERTY via event.code)
+// ============================================================
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'Escape' && !helpModal.classList.contains('hidden')) {
+    helpModal.classList.add('hidden');
+    return;
+  }
+  if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
+    e.preventDefault();
+  }
+  pressedKeys.add(e.code);
+});
+
+window.addEventListener('keyup', (e) => {
+  pressedKeys.delete(e.code);
+});
+
+window.addEventListener('blur', () => {
+  pressedKeys.clear();
+  isDragging = false;
+});
+
+// ============================================================
+// Contrôles Souris (Drag + PointerLock optionnel) + Tactile
+// ============================================================
+function updateLook(dx, dy, sensitivity) {
+  yaw -= dx * sensitivity;
+  pitch = THREE.MathUtils.clamp(pitch - dy * sensitivity, -1.35, 1.35);
+  applyCamera();
+}
+
+canvas.addEventListener('mousedown', (e) => {
+  if (document.pointerLockElement === canvas) return;
+  if (e.button !== 0) return;
+  isDragging = true;
+  lastPointerX = e.clientX;
+  lastPointerY = e.clientY;
+  transition = null;
+});
+
+window.addEventListener('mousemove', (e) => {
+  if (document.pointerLockElement === canvas) {
+    transition = null;
+    updateLook(e.movementX || 0, e.movementY || 0, LOCK_SENSITIVITY);
+    return;
+  }
+  if (!isDragging) return;
+  const dx = e.clientX - lastPointerX;
+  const dy = e.clientY - lastPointerY;
+  lastPointerX = e.clientX;
+  lastPointerY = e.clientY;
+  updateLook(dx, dy, DRAG_SENSITIVITY);
+});
+
+window.addEventListener('mouseup', () => {
+  isDragging = false;
+});
+
+canvas.addEventListener('dblclick', () => {
+  if (document.pointerLockElement !== canvas) {
+    canvas.requestPointerLock?.();
+  }
+});
+
+document.addEventListener('pointerlockchange', () => {
+  const locked = document.pointerLockElement === canvas;
+  reticle.classList.toggle('visible', locked);
+  if (locked) {
+    showToast('Mode immersion actif — Échap pour quitter');
+  }
+});
+
+// Support tactile basique (glisser pour regarder lorsque le gyroscope est désactivé)
+let activeTouchId = null;
+canvas.addEventListener('touchstart', (e) => {
+  if (gyroEnabled || e.touches.length !== 1) return;
+  const t = e.touches[0];
+  activeTouchId = t.identifier;
+  lastPointerX = t.clientX;
+  lastPointerY = t.clientY;
+  transition = null;
+}, { passive: true });
+
+canvas.addEventListener('touchmove', (e) => {
+  if (gyroEnabled) return;
+  for (const t of e.touches) {
+    if (t.identifier === activeTouchId) {
+      const dx = t.clientX - lastPointerX;
+      const dy = t.clientY - lastPointerY;
+      lastPointerX = t.clientX;
+      lastPointerY = t.clientY;
+      updateLook(dx, dy, DRAG_SENSITIVITY * 1.15);
+      break;
+    }
+  }
+}, { passive: true });
+
+canvas.addEventListener('touchend', () => {
+  activeTouchId = null;
+});
+
+if (btnGyro) {
+  btnGyro.addEventListener('click', () => {
+    if (gyroEnabled) {
+      disableGyro(true);
+    } else {
+      enableGyro();
+    }
+  });
+}
+
+// ============================================================
+// Boutons d'interface
+// ============================================================
+for (const btn of presetButtons) {
+  btn.addEventListener('click', () => {
+    goToPreset(btn.dataset.preset);
+  });
+}
+
+function setMinimapCollapsed(collapsed) {
+  minimapPanel.classList.toggle('collapsed', collapsed);
+  btnMinimapToggle.setAttribute('aria-expanded', String(!collapsed));
+  btnMinimapToggle.innerHTML = collapsed
+    ? '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>'
+    : '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14"/></svg>';
+}
+
+// Replier la mini-carte par défaut sur mobile pour alléger l'interface
+setMinimapCollapsed(window.innerWidth <= 720);
+
+btnMinimapToggle.addEventListener('click', () => {
+  setMinimapCollapsed(!minimapPanel.classList.contains('collapsed'));
+});
+
+btnHelp.addEventListener('click', () => helpModal.classList.remove('hidden'));
+btnHelpClose.addEventListener('click', () => helpModal.classList.add('hidden'));
+helpModal.addEventListener('click', (e) => {
+  if (e.target === helpModal) helpModal.classList.add('hidden');
+});
+
+btnPointerLock.addEventListener('click', () => {
+  if (document.pointerLockElement === canvas) {
+    document.exitPointerLock?.();
+  } else {
+    canvas.requestPointerLock?.();
+  }
+});
+
+btnFullscreen.addEventListener('click', async () => {
+  try {
+    if (!document.fullscreenElement) {
+      await document.documentElement.requestFullscreen();
+    } else {
+      await document.exitFullscreen();
+    }
+  } catch {
+    showToast('Plein écran non disponible sur ce navigateur.');
+  }
+});
+
+// ============================================================
+// Mini-carte interactive 2D
+// ============================================================
+const MAP_PAD = 16;
+
+function worldToMap(x, z) {
+  const w = minimapCanvas.width;
+  const h = minimapCanvas.height;
+  const galleryW = GALLERY.wallMaxX - GALLERY.wallMinX;
+  const galleryL = GALLERY.wallMaxZ - GALLERY.wallMinZ;
+
+  const usableW = w - MAP_PAD * 2;
+  const usableH = h - MAP_PAD * 2;
+  const scale = Math.min(usableW / galleryW, usableH / galleryL);
+
+  const drawW = galleryW * scale;
+  const drawH = galleryL * scale;
+  const offsetX = (w - drawW) / 2;
+  const offsetY = (h - drawH) / 2;
+
+  // En haut du plan : arches du fond (Z = -36.38)
+  // En bas du plan : entrée (Z = 0)
+  const mx = offsetX + (x - GALLERY.wallMinX) * scale;
+  const my = offsetY + (z - GALLERY.wallMinZ) * scale;
+  return { x: mx, y: my, scale, offsetX, offsetY, drawW, drawH };
+}
+
+function mapToWorld(mx, my) {
+  const info = worldToMap(0, 0);
+  const wx = GALLERY.wallMinX + (mx - info.offsetX) / info.scale;
+  const wz = GALLERY.wallMinZ + (my - info.offsetY) / info.scale;
+  return { x: wx, z: wz };
+}
+
+function drawMinimap() {
+  if (minimapPanel.classList.contains('collapsed')) return;
+  const w = minimapCanvas.width;
+  const h = minimapCanvas.height;
+  const ctx = minimapCtx;
+
+  ctx.clearRect(0, 0, w, h);
+
+  const tl = worldToMap(GALLERY.wallMinX, GALLERY.wallMinZ);
+  const br = worldToMap(GALLERY.wallMaxX, GALLERY.wallMaxZ);
+  const rw = br.x - tl.x;
+  const rh = br.y - tl.y;
+
+  // Fond de la galerie
+  ctx.fillStyle = 'rgba(35, 43, 58, 0.9)';
+  ctx.fillRect(tl.x, tl.y, rw, rh);
+
+  // Pièce phare (Blender X ∈ [17 ; 19,75], Y ∈ [6,7 ; 9,28])
+  const phareA = worldToMap(MODEL_OFFSET_X - 9.28, -19.75);
+  const phareB = worldToMap(MODEL_OFFSET_X - 6.7, -17.02);
+  ctx.fillStyle = 'rgba(229, 179, 101, 0.3)';
+  ctx.fillRect(phareA.x, phareA.y, phareB.x - phareA.x, phareB.y - phareA.y);
+  ctx.strokeStyle = 'rgba(229, 179, 101, 0.7)';
+  ctx.lineWidth = 1.2;
+  ctx.strokeRect(phareA.x, phareA.y, phareB.x - phareA.x, phareB.y - phareA.y);
+
+  // Écran d'accueil 180° (approximé par un segment, Blender X ≈ 2,4 ; Y ∈ [6,1 ; 11,5])
+  const scrA = worldToMap(MODEL_OFFSET_X - 6.1, -2.4);
+  const scrB = worldToMap(MODEL_OFFSET_X - 11.5, -2.4);
+  ctx.beginPath();
+  ctx.moveTo(scrA.x, scrA.y);
+  ctx.lineTo(scrB.x, scrB.y);
+  ctx.strokeStyle = 'rgba(100, 181, 246, 0.8)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // Murs principaux
+  ctx.strokeStyle = 'rgba(235, 240, 248, 0.78)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(tl.x, tl.y, rw, rh);
+
+  // Ouvertures (portes, passages, arches)
+  ctx.lineWidth = 3.5;
+  ctx.lineCap = 'butt';
+  for (const op of MAP_OPENINGS) {
+    ctx.strokeStyle = op.color;
+    ctx.beginPath();
+    if (op.side === 'front') {
+      const a = worldToMap(op.x1, GALLERY.wallMaxZ);
+      const b = worldToMap(op.x2, GALLERY.wallMaxZ);
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+    } else if (op.side === 'back') {
+      const a = worldToMap(op.x1, GALLERY.wallMinZ);
+      const b = worldToMap(op.x2, GALLERY.wallMinZ);
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+    } else if (op.side === 'right') {
+      const a = worldToMap(GALLERY.wallMaxX, op.z1);
+      const b = worldToMap(GALLERY.wallMaxX, op.z2);
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+    } else if (op.side === 'left') {
+      const a = worldToMap(GALLERY.wallMinX, op.z1);
+      const b = worldToMap(GALLERY.wallMinX, op.z2);
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+    }
+    ctx.stroke();
+  }
+
+  // Labels discrets
+  ctx.fillStyle = 'rgba(210, 219, 232, 0.72)';
+  ctx.font = '600 9px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('PIÈCE PHARE', tl.x + rw / 2, tl.y - 5);
+  ctx.fillText('ACCUEIL', tl.x + rw / 2, br.y + 11);
+
+  // Position caméra & cône de vision (FOV) basé sur la direction réelle de la caméra
+  const p = worldToMap(camera.position.x, camera.position.z);
+  camera.getWorldDirection(camForward);
+  const angle = Math.atan2(camForward.z, camForward.x); // En canvas : +X droite, +Y = +Z (vers l'entrée)
+  const fovRad = THREE.MathUtils.degToRad(camera.fov) * 0.9;
+  const coneLen = 28;
+
+  ctx.beginPath();
+  ctx.moveTo(p.x, p.y);
+  ctx.arc(p.x, p.y, coneLen, angle - fovRad / 2, angle + fovRad / 2);
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(229, 179, 101, 0.28)';
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.arc(p.x, p.y, 4.2, 0, Math.PI * 2);
+  ctx.fillStyle = '#f3cb85';
+  ctx.fill();
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = '#0f131a';
+  ctx.stroke();
+}
+
+minimapCanvas.addEventListener('click', (e) => {
+  const rect = minimapCanvas.getBoundingClientRect();
+  const mx = (e.clientX - rect.left) * (minimapCanvas.width / rect.width);
+  const my = (e.clientY - rect.top) * (minimapCanvas.height / rect.height);
+  const wPos = mapToWorld(mx, my);
+  if (
+    wPos.x >= GALLERY.wallMinX &&
+    wPos.x <= GALLERY.wallMaxX &&
+    wPos.z >= GALLERY.wallMinZ &&
+    wPos.z <= GALLERY.wallMaxZ
+  ) {
+    teleportTo(wPos.x, wPos.z, 0.85);
+  }
+});
+
+// ============================================================
+// Redimensionnement
+// ============================================================
+window.addEventListener('resize', () => {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+});
+
+// ============================================================
+// Boucle de rendu
+// ============================================================
+const clock = new THREE.Clock();
+const moveDir = new THREE.Vector3();
+const forwardVec = new THREE.Vector3();
+const rightVec = new THREE.Vector3();
+
+function easeInOutCubic(t) {
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+}
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+
+  if (transition) {
+    transition.elapsed += dt;
+    const rawT = Math.min(1, transition.elapsed / transition.duration);
+    const t = easeInOutCubic(rawT);
+    camera.position.lerpVectors(transition.startPos, transition.endPos, t);
+    if (!gyroEnabled) {
+      yaw = THREE.MathUtils.lerp(transition.startYaw, transition.endYaw, t);
+      pitch = THREE.MathUtils.lerp(transition.startPitch, transition.endPitch, t);
+      applyCamera();
+    }
+    if (rawT >= 1) {
+      transition = null;
+    }
+  } else {
+    // Mouvement libre clavier (support AZERTY & QWERTY via event.code)
+    let inputForward = 0;
+    let inputRight = 0;
+
+    if (pressedKeys.has('KeyW') || pressedKeys.has('ArrowUp')) inputForward += 1;
+    if (pressedKeys.has('KeyS') || pressedKeys.has('ArrowDown')) inputForward -= 1;
+    if (pressedKeys.has('KeyD') || pressedKeys.has('ArrowRight')) inputRight += 1;
+    if (pressedKeys.has('KeyA') || pressedKeys.has('ArrowLeft')) inputRight -= 1;
+
+    const speed =
+      WALK_SPEED *
+      (pressedKeys.has('ShiftLeft') || pressedKeys.has('ShiftRight')
+        ? SPRINT_MULTIPLIER
+        : 1);
+
+    forwardVec.set(-Math.sin(yaw), 0, -Math.cos(yaw));
+    rightVec.set(Math.cos(yaw), 0, -Math.sin(yaw));
+
+    moveDir.set(0, 0, 0);
+    if (inputForward !== 0 || inputRight !== 0) {
+      moveDir.addScaledVector(forwardVec, inputForward);
+      moveDir.addScaledVector(rightVec, inputRight);
+      moveDir.normalize().multiplyScalar(speed);
+      setActivePresetButton(null);
+    }
+
+    const alpha = 1 - Math.exp(-DAMPING * dt);
+    velocity.lerp(moveDir, alpha);
+
+    if (velocity.lengthSq() > 1e-6) {
+      camera.position.addScaledVector(velocity, dt);
+      clampToGallery(camera.position);
+    }
+  }
+
+  // Orientation gyroscope fluide avec horizon verrouillé (aucune rotation latérale 90°)
+  if (gyroEnabled && gyroCalibrated && gyroLatestEvent) {
+    const a = computeGyroAngles(gyroLatestEvent);
+    if (gyroSnapNextFrame) {
+      if (a.yaw !== null) yaw = a.yaw + gyroYawOffset;
+      pitch = a.pitch;
+      gyroSnapNextFrame = false;
+    } else {
+      const smooth = 1 - Math.exp(-16 * dt);
+      if (a.yaw !== null) {
+        yaw += shortestAngleDelta(yaw, a.yaw + gyroYawOffset) * smooth;
+      }
+      pitch = THREE.MathUtils.lerp(pitch, a.pitch, smooth);
+    }
+    applyCamera();
+  }
+
+  renderer.render(scene, camera);
+  drawMinimap();
+}
+
+animate();
