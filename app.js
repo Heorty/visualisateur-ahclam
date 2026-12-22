@@ -1153,7 +1153,12 @@ const badgeTitle = document.getElementById('atelier-titre');
 const badgePart = document.getElementById('atelier-partie');
 const badgeText = document.getElementById('atelier-texte');
 // Sur petit écran, toucher le menu affiche ou masque la description
-ateliersBadge.addEventListener('click', () => ateliersBadge.classList.toggle('open'));
+const btnBadgeFold = document.getElementById('btn-badge-fold');
+ateliersBadge.addEventListener('click', () => {
+  const open = ateliersBadge.classList.toggle('open'); // le gros bouton est dans le menu : un seul basculement
+  btnBadgeFold.setAttribute('aria-expanded', String(open));
+  btnBadgeFold.setAttribute('aria-label', open ? 'Replier la description' : 'Afficher la description');
+});
 // Flèches de stand en stand
 const standName = document.getElementById('stand-name');
 let shownStand = -1;

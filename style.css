@@ -529,10 +529,8 @@ kbd {
 .atelier-badge p { margin: 8px 0 0; font-size: 13px; font-weight: 400; line-height: 1.45; color: #eef2f8; }
 @media (max-width: 720px), (max-height: 500px) {
   .atelier-badge.show { pointer-events: auto; cursor: pointer; }
-  .atelier-badge strong::after { content: ' ▾'; }
   .atelier-badge p, .atelier-badge span { display: none; }
   .atelier-badge.open p, .atelier-badge.open span { display: block; }
-  .atelier-badge.open strong::after { content: ' ▴'; }
 }
 
 /* Onde sous le doigt quand on touche pour se déplacer */
@@ -701,4 +699,36 @@ kbd {
 @media (max-height: 500px) {
   #minimap-canvas { width: 80px; height: 170px; }
   .minimap-hint { display: none; }
+}
+
+/* Gros bouton pour afficher / replier la description (petits écrans) */
+#btn-badge-fold { display: none; }
+@media (max-width: 720px), (max-height: 500px) {
+  .atelier-badge.show {
+    max-height: calc(100vh - 210px);
+    max-height: calc(100dvh - 210px);
+    overflow-y: auto;
+    touch-action: pan-y;
+  }
+  .atelier-badge strong { display: flex; align-items: center; min-height: 44px; padding-right: 52px; }
+  .atelier-badge { padding-top: 6px; padding-bottom: 6px; min-width: 230px; }
+  #btn-badge-fold {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 48px;
+    height: 48px;
+    border-radius: 12px;
+    border: 1px solid rgba(229, 179, 101, 0.65);
+    background: var(--accent-soft);
+    color: #f7dca8;
+    cursor: pointer;
+  }
+  .atelier-badge.open #btn-badge-fold svg { transform: rotate(180deg); }
+}
+@media (max-height: 500px) {
+  .atelier-badge.show { max-height: calc(100dvh - 145px); }
 }
