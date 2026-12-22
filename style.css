@@ -637,3 +637,58 @@ kbd {
     bottom: calc(max(12px, env(safe-area-inset-bottom)) + 108px);
   }
 }
+
+/* Bouton gyroscope masqué tant qu'aucun capteur n'est détecté */
+.gyro-btn:not(.available) { display: none; }
+
+/* Bouton « ? » du titre et écran d'accueil */
+.hud-title { padding-right: 46px; }
+.welcome-open {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  transform: translateY(-50%);
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.welcome { z-index: 45; padding: 14px; }
+.welcome-card {
+  max-height: calc(100vh - 28px);
+  max-height: calc(100dvh - 28px);
+  overflow-y: auto;
+  color: var(--text);
+  touch-action: pan-y;
+}
+.welcome-card h2 { margin: 0 0 12px; font-size: 19px; color: #f7dca8; }
+.welcome-card ul { margin: 0 0 14px; padding-left: 18px; font-size: 14px; line-height: 1.45; }
+.welcome-card li { margin-bottom: 6px; }
+.welcome-card p { margin: 0 0 10px; font-size: 14px; line-height: 1.45; }
+.welcome-btn {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.welcome-btn.primary { background: #e5b365; border-color: #e5b365; color: #161a22; margin-bottom: 8px; }
+.welcome-touch, .welcome-gyro { display: none; }
+.welcome.with-gyro .welcome-gyro { display: block; }
+@media (pointer: coarse) {
+  .welcome-touch { display: block; }
+  .welcome-mouse { display: none; }
+}

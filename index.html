@@ -39,6 +39,7 @@
   <header class="hud-title glass">
     <span class="hud-eyebrow">Visite virtuelle 3D</span>
     <strong>Salle D3 · Parcours de visite</strong>
+    <button id="btn-welcome" class="welcome-open" type="button" title="Comment visiter" aria-label="Comment visiter">?</button>
   </header>
   <div id="atelier-badge" class="atelier-badge glass" aria-live="polite">
     <strong id="atelier-titre"></strong>
@@ -120,6 +121,40 @@
   <!-- Toast d'information -->
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
+  <!-- Écran d'accueil (première visite, puis bouton « ? ») -->
+  <div id="welcome" class="modal-backdrop welcome hidden" role="dialog" aria-modal="true" aria-labelledby="welcome-title">
+    <div class="modal-card glass welcome-card">
+      <h2 id="welcome-title">Bienvenue en salle D3</h2>
+
+      <div class="welcome-touch">
+        <ul>
+          <li><strong>Touchez</strong> un endroit pour vous y téléporter.</li>
+          <li><strong>Glissez</strong> pour regarder autour de vous.</li>
+          <li><strong>Pincez</strong> pour zoomer.</li>
+          <li><strong>Approchez</strong> d'un atelier, puis touchez son nom pour le découvrir.</li>
+          <li>Les boutons du bas et le <strong>plan 2D</strong> vous emmènent plus loin.</li>
+        </ul>
+        <div class="welcome-gyro">
+          <p><strong>Conseillé :</strong> le mode gyroscope. Tournez simplement le téléphone pour regarder.</p>
+          <button id="btn-welcome-gyro" class="welcome-btn primary" type="button">Commencer avec le gyroscope</button>
+        </div>
+      </div>
+
+      <div class="welcome-mouse">
+        <ul>
+          <li><strong>Z Q S D</strong> ou les <strong>flèches</strong> pour vous déplacer (Maj pour aller vite).</li>
+          <li><strong>Cliquez et glissez</strong> pour regarder autour de vous.</li>
+          <li><strong>Molette</strong> pour zoomer.</li>
+          <li><strong>Cliquez sur le plan</strong> pour vous téléporter.</li>
+          <li><strong>Double-clic</strong> : mode immersion, Échap pour quitter.</li>
+          <li><strong>Approchez</strong> d'un atelier pour lire sa description.</li>
+        </ul>
+      </div>
+
+      <button id="btn-welcome-start" class="welcome-btn" type="button">Commencer la visite</button>
+    </div>
+  </div>
+
   <!-- Fenêtre d'aide -->
   <div id="help-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="help-title">
     <div class="modal-card glass">
@@ -167,6 +202,10 @@
         <div class="control-row">
           <div class="keys">Molette / pincer à deux doigts</div>
           <span>Zoomer et dézoomer</span>
+        </div>
+        <div class="control-row">
+          <div class="keys">Gyro (mobile)</div>
+          <span>Tourner la vue en bougeant le téléphone (glisser pour recentrer)</span>
         </div>
         <div class="control-row">
           <div class="keys">Mini-carte</div>

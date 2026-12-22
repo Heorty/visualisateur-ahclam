@@ -239,6 +239,10 @@ const gyroRawQuat = new THREE.Quaternion();
 const gyroFwd = new THREE.Vector3();
 const camForward = new THREE.Vector3();
 let gyroSnapNextFrame = false;
+let gyroPitchOffset = 0;      // recentrage vertical fait au doigt
+let gyroHeld = null;          // dernière visée retenue (les tremblements sont ignorés)
+let gyroDataSeen = false;
+const GYRO_DEADBAND = THREE.MathUtils.degToRad(0.3);
 
 // Extrait yaw & pitch directement depuis le vecteur de visée de la caméra arrière :
 // indépendant de screen.orientation.angle et garantit un horizon toujours horizontal (roll = 0).
@@ -266,6 +270,7 @@ function computeGyroAngles(event) {
 function onDeviceOrientation(event) {
   if (event.alpha === null && event.beta === null && event.gamma === null) return;
   gyroLatestEvent = event;
+  gyroDataSeen = true;
   if (!gyroCalibrated) {
     const a = computeGyroAngles(event);
     if (a.yaw === null) return;
@@ -294,6 +299,32 @@ function disableGyro(showMessage = false) {
   }
 }
 
+// Le bouton n'apparaît que si l'appareil a un capteur. Sans capteur, le navigateur envoie un
+// événement vide (ou rien). iPhone / iPad n'envoient rien avant l'autorisation.
+function detectGyro() {
+  if (!btnGyro || typeof window.DeviceOrientationEvent === 'undefined') return;
+  const show = () => btnGyro.classList.add('available');
+  const apple = /iPad|iPhone|iPod/.test(navigator.userAgent)
+    || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (apple) {
+    show();
+    return;
+  }
+  let answered = false;
+  const probe = (e) => {
+    answered = true;
+    if (e.alpha === null && e.beta === null && e.gamma === null) return;
+    show();
+    window.removeEventListener('deviceorientation', probe);
+  };
+  window.addEventListener('deviceorientation', probe);
+  // Aucune réponse : le navigateur attend peut-être une autorisation, on propose le bouton
+  if (typeof window.DeviceOrientationEvent.requestPermission === 'function') {
+    setTimeout(() => { if (!answered) show(); }, 1500);
+  }
+}
+detectGyro();
+
 async function enableGyro() {
   if (typeof window.DeviceOrientationEvent === 'undefined') {
     showToast('Gyroscope non pris en charge sur cet appareil.', 3000);
@@ -305,7 +336,7 @@ async function enableGyro() {
     try {
       const response = await window.DeviceOrientationEvent.requestPermission();
       if (response !== 'granted') {
-        showToast('Accès au gyroscope refusé.', 3000);
+        showToast('Accès au mouvement refusé. Fermez complètement le navigateur, rouvrez la page et touchez à nouveau « Gyro ».', 6000);
         return;
       }
     } catch {
@@ -318,6 +349,9 @@ async function enableGyro() {
   gyroDesiredYaw = yaw;
   gyroLatestEvent = null;
   gyroSnapNextFrame = false;
+  gyroPitchOffset = 0;
+  gyroHeld = null;
+  gyroDataSeen = false;
   gyroEnabled = true;
   transition = null;
 
@@ -327,7 +361,12 @@ async function enableGyro() {
     btnGyro.classList.add('active');
     btnGyro.setAttribute('aria-pressed', 'true');
   }
-  showToast('Gyroscope actif — bougez la tablette ou le téléphone');
+  showToast('Gyroscope actif : tournez le téléphone, glissez pour recentrer', 3500);
+  setTimeout(() => {
+    if (!gyroEnabled || gyroDataSeen) return;
+    disableGyro();
+    showToast('Le capteur de mouvement ne répond pas sur cet appareil.', 4000);
+  }, 2500);
 }
 
 function anglesFromLookAt(from, target) {
@@ -378,6 +417,8 @@ function goToPreset(key, duration = 0.95) {
   if (gyroEnabled) {
     gyroDesiredYaw = a.yaw;
     gyroCalibrated = false;
+    gyroPitchOffset = 0;
+    gyroHeld = null;
   }
   transition = {
     startPos: camera.position.clone(),
@@ -710,7 +751,14 @@ function updateLook(dx, dy, sensitivity) {
   // Vue rapprochée : on tourne moins vite, l'image suit le doigt comme en vue normale
   const s = sensitivity * (halfTan(camera.fov) / halfTan(FOV_NORMAL));
   yaw -= dx * s;
+  const before = pitch;
   pitch = THREE.MathUtils.clamp(pitch - dy * s, -1.35, 1.35);
+  if (gyroEnabled) {
+    // Le glissement recentre la vue : on garde l'écart avec le capteur
+    if (gyroCalibrated) gyroYawOffset -= dx * s;
+    else if (gyroDesiredYaw !== null) gyroDesiredYaw -= dx * s;
+    gyroPitchOffset += pitch - before;
+  }
   applyCamera();
 }
 
@@ -758,7 +806,7 @@ document.addEventListener('pointerlockchange', () => {
 // Support tactile basique (glisser pour regarder lorsque le gyroscope est désactivé)
 let activeTouchId = null;
 canvas.addEventListener('touchstart', (e) => {
-  if (gyroEnabled || e.touches.length !== 1) return;
+  if (e.touches.length !== 1) return;
   const t = e.touches[0];
   activeTouchId = t.identifier;
   lastPointerX = t.clientX;
@@ -767,7 +815,6 @@ canvas.addEventListener('touchstart', (e) => {
 }, { passive: true });
 
 canvas.addEventListener('touchmove', (e) => {
-  if (gyroEnabled) return;
   for (const t of e.touches) {
     if (t.identifier === activeTouchId) {
       const dx = t.clientX - lastPointerX;
@@ -960,14 +1007,54 @@ canvas.addEventListener('touchend', (e) => {
   tapToMove(start.x, start.y);
 }, { passive: false });
 
-if (window.matchMedia('(pointer: coarse)').matches) {
-  // Indication affichée une fois le chargement terminé
+// ============================================================
+// Écran d'accueil : à la première visite, puis avec le bouton « ? »
+// ============================================================
+const WELCOME_KEY = 'd3-accueil-vu';
+const welcome = document.getElementById('welcome');
+const btnWelcomeStart = document.getElementById('btn-welcome-start');
+const btnWelcomeGyro = document.getElementById('btn-welcome-gyro');
+
+function welcomeSeen() {
+  try { return localStorage.getItem(WELCOME_KEY) === '1'; } catch { return false; }
+}
+
+// Le gyroscope n'est proposé que s'il existe et n'est pas déjà actif
+function updateGyroOffer() {
+  const offer = btnGyro.classList.contains('available') && !gyroEnabled;
+  welcome.classList.toggle('with-gyro', offer);
+  btnWelcomeStart.textContent = offer ? 'Commencer sans le gyroscope' : 'Commencer la visite';
+}
+
+function openWelcome() {
+  pressedKeys.clear();
+  updateGyroOffer();
+  welcome.classList.remove('hidden');
+  setTimeout(updateGyroOffer, 1700); // la détection du capteur peut prendre un instant
+}
+
+function closeWelcome() {
+  welcome.classList.add('hidden');
+  try { localStorage.setItem(WELCOME_KEY, '1'); } catch { /* navigation privée */ }
+}
+
+btnWelcomeStart.addEventListener('click', closeWelcome);
+btnWelcomeGyro.addEventListener('click', () => {
+  closeWelcome();
+  enableGyro(); // appelé dans le toucher : l'iPhone peut demander l'autorisation
+});
+document.getElementById('btn-welcome').addEventListener('click', openWelcome);
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'Escape' && !welcome.classList.contains('hidden')) closeWelcome();
+});
+
+if (!welcomeSeen()) {
   const previousOnLoad = loadingManager.onLoad;
-  let hinted = false;
+  let shown = false;
   loadingManager.onLoad = () => {
     previousOnLoad();
-    if (!hinted) setTimeout(() => showToast('Touchez pour avancer, glissez pour regarder, pincez pour zoomer', 4000), 600);
-    hinted = true;
+    if (!shown) setTimeout(openWelcome, 600);
+    shown = true;
   };
 }
 
@@ -1321,18 +1408,19 @@ function animate() {
   // Orientation gyroscope fluide avec horizon verrouillé (aucune rotation latérale 90°)
   if (gyroEnabled && gyroCalibrated && gyroLatestEvent) {
     const a = computeGyroAngles(gyroLatestEvent);
-    if (gyroSnapNextFrame) {
-      if (a.yaw !== null) yaw = a.yaw + gyroYawOffset;
-      pitch = a.pitch;
+    // On ne retient une nouvelle visée que si le téléphone a vraiment bougé
+    if (!gyroHeld) gyroHeld = { yaw: a.yaw ?? yaw - gyroYawOffset, pitch: a.pitch };
+    if (a.yaw !== null && Math.abs(shortestAngleDelta(gyroHeld.yaw, a.yaw)) > GYRO_DEADBAND) gyroHeld.yaw = a.yaw;
+    if (Math.abs(a.pitch - gyroHeld.pitch) > GYRO_DEADBAND) gyroHeld.pitch = a.pitch;
+    const dYaw = shortestAngleDelta(yaw, gyroHeld.yaw + gyroYawOffset);
+    const dPitch = THREE.MathUtils.clamp(gyroHeld.pitch + gyroPitchOffset, -1.35, 1.35) - pitch;
+    if (gyroSnapNextFrame || Math.abs(dYaw) > 5e-4 || Math.abs(dPitch) > 5e-4) {
+      const smooth = gyroSnapNextFrame ? 1 : 1 - Math.exp(-16 * dt);
       gyroSnapNextFrame = false;
-    } else {
-      const smooth = 1 - Math.exp(-16 * dt);
-      if (a.yaw !== null) {
-        yaw += shortestAngleDelta(yaw, a.yaw + gyroYawOffset) * smooth;
-      }
-      pitch = THREE.MathUtils.lerp(pitch, a.pitch, smooth);
+      yaw += dYaw * smooth;
+      pitch += dPitch * smooth;
+      applyCamera();
     }
-    applyCamera();
   }
 
   if (markerTime > 0) {

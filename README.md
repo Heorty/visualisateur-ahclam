@@ -10,6 +10,7 @@ Version reprise du visualiseur de l'amphi du cloître ([Heorty/visualisateur-amp
 - **Points de vue** : Accueil, Stations, Pièce phare, Vue d'ensemble (transitions fluides).
 - **Mini-carte 2D** : plan de la salle (murs, fenêtres, portes, pièce phare, écran d'accueil), cliquable pour se téléporter.
 - **Mobile** : un toucher bref fait avancer jusqu’à l’endroit visé (devant l’objet touché), glisser pour regarder, pincer pour zoomer (molette sur ordinateur), gyroscope (`DeviceOrientationEvent`).
+- **Accueil** : un écran explique les commandes à la première visite (différent sur téléphone et sur ordinateur) ; le bouton « ? » le rouvre.
 - Hauteur des yeux fixée à 1,60 m, déplacements bornés dans la salle.
 
 ## Structure du dépôt
