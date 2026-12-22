@@ -72,6 +72,9 @@
     <span>Gyro</span>
   </button>
 
+  <!-- Retour à la vue normale (affiché seulement quand on a zoomé) -->
+  <button id="btn-zoom-reset" class="zoom-reset glass" type="button">Vue normale</button>
+
   <!-- Switch avant / après rénovation (haut centre) -->
   <div class="era-switch glass" role="group" aria-label="État de la salle">
     <button class="era-btn" type="button" data-era="avant" aria-pressed="false">Avant</button>
@@ -160,6 +163,10 @@
         <div class="control-row">
           <div class="keys">Toucher (mobile)</div>
           <span>Se rendre à l'endroit visé (glisser pour regarder)</span>
+        </div>
+        <div class="control-row">
+          <div class="keys">Molette / pincer à deux doigts</div>
+          <span>Zoomer et dézoomer</span>
         </div>
         <div class="control-row">
           <div class="keys">Mini-carte</div>

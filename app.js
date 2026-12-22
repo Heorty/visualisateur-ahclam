@@ -371,6 +371,7 @@ function setPresetImmediate(key) {
 function goToPreset(key, duration = 0.95) {
   const p = PRESETS[key];
   if (!p) return;
+  setZoom(FOV_NORMAL);
   const endPos = p.pos.clone();
   clampToGallery(endPos);
   const a = anglesFromLookAt(endPos, p.target);
@@ -643,11 +644,73 @@ window.addEventListener('blur', () => {
 });
 
 // ============================================================
+// Zoom : on resserre ou on élargit le champ de vision, sans se déplacer
+// ============================================================
+const FOV_NORMAL = 62;
+const FOV_MIN = 25;          // zoom le plus fort (environ 2,7 fois)
+const btnZoomReset = document.getElementById('btn-zoom-reset');
+
+function halfTan(fov) {
+  return Math.tan(THREE.MathUtils.degToRad(fov) / 2);
+}
+
+// Dézoom limité : au plus 90° de haut et 105° de large, sinon la salle se déforme
+function maxFov() {
+  const wide = THREE.MathUtils.radToDeg(2 * Math.atan(halfTan(105) / camera.aspect));
+  return Math.max(FOV_NORMAL, Math.min(90, wide));
+}
+
+function setZoom(fov) {
+  const value = THREE.MathUtils.clamp(fov, FOV_MIN, maxFov());
+  camera.fov = Math.abs(value - FOV_NORMAL) < 0.5 ? FOV_NORMAL : value;
+  camera.updateProjectionMatrix();
+  btnZoomReset.classList.toggle('visible', camera.fov !== FOV_NORMAL);
+  needsRender = true;
+}
+
+btnZoomReset.addEventListener('click', () => setZoom(FOV_NORMAL));
+
+// Molette (et pincement sur un pavé tactile)
+canvas.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  const pixels = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
+  const step = THREE.MathUtils.clamp(pixels, -120, 120) * (e.ctrlKey ? 0.01 : 0.0012);
+  setZoom(THREE.MathUtils.radToDeg(2 * Math.atan(halfTan(camera.fov) * Math.exp(step))));
+}, { passive: false });
+
+// Pincement à deux doigts
+let pinch = null;
+const fingerGap = (e) => Math.hypot(
+  e.targetTouches[0].clientX - e.targetTouches[1].clientX,
+  e.targetTouches[0].clientY - e.targetTouches[1].clientY
+);
+canvas.addEventListener('touchstart', (e) => {
+  if (e.targetTouches.length < 2) return;
+  activeTouchId = null; // un pincement ne fait pas tourner la vue
+  transition = null;
+  pinch = { gap: Math.max(fingerGap(e), 1), half: halfTan(camera.fov) };
+}, { passive: true });
+canvas.addEventListener('touchmove', (e) => {
+  if (!pinch || e.targetTouches.length < 2) return;
+  const half = pinch.half * (pinch.gap / Math.max(fingerGap(e), 1));
+  setZoom(THREE.MathUtils.radToDeg(2 * Math.atan(half)));
+}, { passive: true });
+const endPinch = (e) => { if (e.targetTouches.length < 2) pinch = null; };
+canvas.addEventListener('touchend', endPinch);
+canvas.addEventListener('touchcancel', endPinch);
+// iOS : empêche le navigateur de zoomer toute la page
+for (const type of ['gesturestart', 'gesturechange']) {
+  document.addEventListener(type, (e) => e.preventDefault(), { passive: false });
+}
+
+// ============================================================
 // Contrôles Souris (Drag + PointerLock optionnel) + Tactile
 // ============================================================
 function updateLook(dx, dy, sensitivity) {
-  yaw -= dx * sensitivity;
-  pitch = THREE.MathUtils.clamp(pitch - dy * sensitivity, -1.35, 1.35);
+  // Vue rapprochée : on tourne moins vite, l'image suit le doigt comme en vue normale
+  const s = sensitivity * (halfTan(camera.fov) / halfTan(FOV_NORMAL));
+  yaw -= dx * s;
+  pitch = THREE.MathUtils.clamp(pitch - dy * s, -1.35, 1.35);
   applyCamera();
 }
 
@@ -903,7 +966,7 @@ if (window.matchMedia('(pointer: coarse)').matches) {
   let hinted = false;
   loadingManager.onLoad = () => {
     previousOnLoad();
-    if (!hinted) setTimeout(() => showToast('Touchez pour avancer, glissez pour regarder', 3500), 600);
+    if (!hinted) setTimeout(() => showToast('Touchez pour avancer, glissez pour regarder, pincez pour zoomer', 4000), 600);
     hinted = true;
   };
 }
@@ -1179,7 +1242,7 @@ window.addEventListener('resize', () => {
   const w = window.innerWidth;
   const h = window.innerHeight;
   camera.aspect = w / h;
-  camera.updateProjectionMatrix();
+  setZoom(camera.fov); // la limite de dézoom dépend de la forme de l'écran
   renderer.setSize(w, h);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
   needsRender = true;
