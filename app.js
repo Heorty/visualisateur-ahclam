@@ -43,16 +43,6 @@ const PRESETS = {
     pos: bl(19.5, 11.5),      // départ du tracé (19,7 ; 11,9), pignon d'entrée X = 20,28, regard vers l'écran courbe
     target: bl(14.7, 8.3),
   },
-  a1: {
-    label: 'Atelier 1',
-    pos: bl(9.1, 10.0),       // borne de l'atelier 1 (maquette de l'abbaye), côté visiteur
-    target: bl(9.1, 11.75).setY(0.8),   // regard baissé vers la maquette
-  },
-  a6: {
-    label: 'Atelier 6',
-    pos: bl(12.3, 5.4),       // atelier central : cobot et fabrication
-    target: bl(15.3, 4.35),
-  },
   ensemble: {
     label: "Vue d'ensemble",
     pos: bl(19.3, 0.8),       // coin entrée / fenêtres, regard vers le pignon du tableau
@@ -134,7 +124,7 @@ const minimapCanvas = document.getElementById('minimap-canvas');
 const minimapCtx = minimapCanvas.getContext('2d');
 const btnMinimapToggle = document.getElementById('btn-minimap-toggle');
 
-const presetButtons = Array.from(document.querySelectorAll('.preset-btn'));
+const btnOverview = document.getElementById('btn-overview');
 const btnHelp = document.getElementById('btn-help');
 const btnHelpClose = document.getElementById('btn-help-close');
 const helpModal = document.getElementById('help-modal');
@@ -425,7 +415,6 @@ function setPresetImmediate(key) {
   yaw = a.yaw;
   pitch = a.pitch;
   applyCamera();
-  setActivePresetButton(key);
 }
 
 function goToPreset(key, duration = 0.95) {
@@ -453,7 +442,6 @@ function goToPreset(key, duration = 0.95) {
     duration,
   };
   velocity.set(0, 0, 0);
-  setActivePresetButton(key);
 }
 
 function teleportTo(x, z, duration = 0.85) {
@@ -471,13 +459,6 @@ function teleportTo(x, z, duration = 0.85) {
     duration,
   };
   velocity.set(0, 0, 0);
-  setActivePresetButton(null);
-}
-
-function setActivePresetButton(activeKey) {
-  for (const btn of presetButtons) {
-    btn.classList.toggle('active', btn.dataset.preset === activeKey);
-  }
 }
 
 let toastTimer = null;
@@ -1084,11 +1065,10 @@ if (!welcomeSeen()) {
 // ============================================================
 // Boutons d'interface
 // ============================================================
-for (const btn of presetButtons) {
-  btn.addEventListener('click', () => {
-    goToPreset(btn.dataset.preset);
-  });
-}
+btnOverview.addEventListener('click', () => {
+  goToPreset('ensemble');
+  if (window.innerWidth <= 720 || window.innerHeight <= 500) setMinimapCollapsed(true); // laisser voir la salle
+});
 
 function setMinimapCollapsed(collapsed) {
   minimapPanel.classList.toggle('collapsed', collapsed);
@@ -1457,7 +1437,6 @@ function animate() {
       moveDir.addScaledVector(forwardVec, inputForward);
       moveDir.addScaledVector(rightVec, inputRight);
       moveDir.normalize().multiplyScalar(speed);
-      setActivePresetButton(null);
     }
 
     const alpha = 1 - Math.exp(-DAMPING * dt);

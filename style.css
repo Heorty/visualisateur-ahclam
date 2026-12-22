@@ -204,42 +204,6 @@ body {
   color: var(--muted);
 }
 
-/* Bottom-left presets */
-.presets-bar {
-  position: fixed;
-  bottom: 16px;
-  left: 16px;
-  z-index: 10;
-  padding: 6px;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  max-width: calc(100vw - 32px);
-}
-
-.preset-btn {
-  appearance: none;
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--text);
-  font-size: 13px;
-  font-weight: 500;
-  padding: 8px 12px;
-  border-radius: 8px;
-  cursor: pointer;
-  transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease;
-}
-
-.preset-btn:hover {
-  background: rgba(255, 255, 255, 0.1);
-}
-
-.preset-btn.active {
-  background: var(--accent-soft);
-  border-color: rgba(229, 179, 101, 0.5);
-  color: #f7dca8;
-}
-
 /* Bottom-right actions */
 .actions-bar {
   position: fixed;
@@ -488,32 +452,6 @@ kbd {
     display: none;
   }
 
-  /* Barre de téléportation compacte et accessible au pouce en bas */
-  .presets-bar {
-    bottom: max(12px, env(safe-area-inset-bottom));
-    left: 10px;
-    right: 10px;
-    padding: 5px;
-    gap: 4px;
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: none;
-    justify-content: space-between;
-    border-radius: 12px;
-  }
-
-  .presets-bar::-webkit-scrollbar {
-    display: none;
-  }
-
-  .preset-btn {
-    flex: 1 0 auto;
-    font-size: 12px;
-    padding: 9px 10px;
-    white-space: nowrap;
-    text-align: center;
-  }
 }
 
 /* Switch Avant / Après rénovation (haut centre) */
@@ -551,7 +489,7 @@ kbd {
     top: auto;
     left: 10px;
     transform: none;
-    bottom: calc(max(12px, env(safe-area-inset-bottom)) + 58px);
+    bottom: calc(max(12px, env(safe-area-inset-bottom)) + 62px);
     padding: 4px;
     gap: 4px;
     border-radius: 12px;
@@ -732,13 +670,35 @@ kbd {
   touch-action: manipulation;
 }
 .stand-btn:hover { background: var(--accent-soft); }
-/* Écrans moyens : au-dessus des barres du bas */
+/* Écrans moyens : à gauche, pour laisser les actions à droite */
 @media (max-width: 1150px) {
-  .stand-nav { bottom: 76px; }
-  .zoom-reset { bottom: 136px; }
+  .stand-nav { left: 16px; transform: none; }
 }
-/* Téléphone en portrait : au-dessus de Avant / Après et du gyroscope */
+/* Téléphone en portrait : tout en bas, sous Avant / Après et le gyroscope */
 @media (max-width: 720px) {
-  .stand-nav { bottom: calc(max(12px, env(safe-area-inset-bottom)) + 120px); }
-  .zoom-reset { bottom: calc(max(12px, env(safe-area-inset-bottom)) + 178px); }
+  .stand-nav { left: 10px; right: 10px; width: auto; transform: none; bottom: max(12px, env(safe-area-inset-bottom)); }
+}
+
+/* Vue d'ensemble, dans le plan */
+.overview-btn {
+  width: 100%;
+  margin-top: 6px;
+  min-height: 34px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.overview-btn:hover { background: var(--accent-soft); }
+/* Le plan ouvert passe au-dessus des autres éléments ; plus petit sur un écran bas */
+.minimap-panel { z-index: 14; }
+@media (max-height: 500px) {
+  #minimap-canvas { width: 80px; height: 170px; }
+  .minimap-hint { display: none; }
 }

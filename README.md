@@ -7,7 +7,7 @@ Version reprise du visualiseur de l'amphi du cloître ([Heorty/visualisateur-amp
 ## Fonctionnalités
 
 - **Navigation libre** : clavier `ZQSD` / `WASD` / flèches (AZERTY et QWERTY via `event.code`), `Shift` pour accélérer, glisser à la souris ou mode *Immersion* (PointerLock, double-clic).
-- **Points de vue** : Accueil, Stations, Pièce phare, Vue d'ensemble (transitions fluides).
+- **Vue d'ensemble** : bouton placé dans le plan 2D.
 - **Mini-carte 2D** : plan de la salle (murs, fenêtres, portes, pièce phare, écran d'accueil), cliquable pour se téléporter.
 - **Mobile** : un toucher bref fait avancer jusqu’à l’endroit visé (devant l’objet touché), glisser pour regarder, pincer pour zoomer (molette sur ordinateur), gyroscope (`DeviceOrientationEvent`).
 - **Accueil** : un écran explique les commandes à la première visite (différent sur téléphone et sur ordinateur) ; le bouton « ? » le rouvre.
