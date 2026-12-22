@@ -49,3 +49,7 @@ Puis ouvrir `http://localhost:8000`.
 ## Avant / Après rénovation
 
 Le bouton **Avant / Après** (haut de l'écran) bascule entre la ruine actuelle (`salle_d3_ruine.glb`, exportée d'une copie de `Salle_D3_ruine_v1.blend`) et le parcours v3 (`salle_d3_parcours_v3.glb`). Les lumières du parcours sont coupées dans l'état « Avant ». Script d'export de la ruine : `modelisation etat actuel/ruine/export_ruine_glb.py` (dépôt local).
+
+## Parcours v3 (ateliers) — mise à jour du 22/12/2026
+
+Le modèle « Après » est l'export définitif de la salle avec les 11 ateliers (`salle_d3_parcours_v3.glb`, issu de `modelisation ateliers v3/export_visualiseur/`). Le tracé complet de la mini-carte vient de `parcours_courbe_points_v3.json` (départ à l'entrée, pignon X = 20,28). Le parquet est texturé par l'appli (`textures/parquet_lames.jpg`, UV calculés au chargement). Un badge nomme l'atelier le plus proche. `outils/` : correction de secours des couleurs d'un GLB.
