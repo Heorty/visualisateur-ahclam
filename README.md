@@ -9,7 +9,7 @@ Version reprise du visualiseur de l'amphi du cloître ([Heorty/visualisateur-amp
 - **Navigation libre** : clavier `ZQSD` / `WASD` / flèches (AZERTY et QWERTY via `event.code`), `Shift` pour accélérer, glisser à la souris ou mode *Immersion* (PointerLock, double-clic).
 - **Points de vue** : Accueil, Stations, Pièce phare, Vue d'ensemble (transitions fluides).
 - **Mini-carte 2D** : plan de la salle (murs, fenêtres, portes, pièce phare, écran d'accueil), cliquable pour se téléporter.
-- **Mobile** : gyroscope (`DeviceOrientationEvent`) et glisser tactile.
+- **Mobile** : un toucher bref fait avancer jusqu’à l’endroit visé (devant l’objet touché), glisser pour regarder, gyroscope (`DeviceOrientationEvent`).
 - Hauteur des yeux fixée à 1,60 m, déplacements bornés dans la salle.
 
 ## Structure du dépôt

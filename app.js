@@ -732,6 +732,183 @@ if (btnGyro) {
 }
 
 // ============================================================
+// Mobile : un toucher bref déplace le visiteur à l'endroit visé
+// ============================================================
+const TAP_MAX_MOVE = 10;    // px : au-delà, c'est un glissement (pour regarder)
+const TAP_MAX_TIME = 450;   // ms
+const CELL = 0.1;           // m : maille de la carte des obstacles
+const BODY = 0.22;          // m : place laissée autour du visiteur
+const GRID_W = Math.ceil(ROOM_W / CELL);
+const GRID_L = Math.ceil(ROOM_L / CELL);
+const freeGrids = new Map(); // une carte par modèle (« avant » / « après »)
+
+const cellOf = (x, z) => [Math.floor((x + ROOM_W / 2) / CELL), Math.floor(-z / CELL)];
+const centerOf = (i, j) => ({ x: (i + 0.5) * CELL - ROOM_W / 2, z: -(j + 0.5) * CELL });
+
+// Cases libres : sans obstacle entre 20 cm et 1,70 m, et accessibles depuis l'entrée
+function buildFreeGrid(model) {
+  const blocked = new Uint8Array(GRID_W * GRID_L);
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  const reach = Math.ceil(BODY / CELL);
+  const mark = (x, z) => {
+    const [ci, cj] = cellOf(x, z);
+    for (let di = -reach; di <= reach; di++) {
+      for (let dj = -reach; dj <= reach; dj++) {
+        const i = ci + di, j = cj + dj;
+        if (i < 0 || j < 0 || i >= GRID_W || j >= GRID_L) continue;
+        const q = centerOf(i, j);
+        if (Math.hypot(q.x - x, q.z - z) <= BODY) blocked[j * GRID_W + i] = 1;
+      }
+    }
+  };
+  const seen = new Set(); // points déjà reportés (à 5 cm près)
+  model.updateMatrixWorld(true);
+  model.traverse((o) => {
+    if (!o.isMesh || !o.visible) return;
+    const pos = o.geometry.attributes.position;
+    const index = o.geometry.index;
+    const count = index ? index.count : pos.count;
+    for (let t = 0; t < count; t += 3) {
+      [a, b, c].forEach((v, k) => v.fromBufferAttribute(pos, index ? index.getX(t + k) : t + k).applyMatrix4(o.matrixWorld));
+      if (Math.max(a.y, b.y, c.y) < 0.2 || Math.min(a.y, b.y, c.y) > 1.7) continue;
+      const n = Math.max(1, Math.ceil(Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a)) / 0.08));
+      for (let u = 0; u <= n; u++) {
+        for (let v = 0; v <= n - u; v++) {
+          const y = a.y + ((b.y - a.y) * u + (c.y - a.y) * v) / n;
+          if (y < 0.2 || y > 1.7) continue;
+          const x = a.x + ((b.x - a.x) * u + (c.x - a.x) * v) / n;
+          const z = a.z + ((b.z - a.z) * u + (c.z - a.z) * v) / n;
+          const key = Math.round(x * 20) * 4096 + Math.round(z * 20);
+          if (seen.has(key)) continue;
+          seen.add(key);
+          mark(x, z);
+        }
+      }
+    }
+  });
+  // Propagation depuis l'entrée : exclut l'intérieur des meubles et l'extérieur de la salle
+  const free = new Uint8Array(GRID_W * GRID_L);
+  const [si, sj] = cellOf(PRESETS.entree.pos.x, PRESETS.entree.pos.z);
+  const stack = [[si, sj]];
+  while (stack.length) {
+    const [i, j] = stack.pop();
+    if (i < 0 || j < 0 || i >= GRID_W || j >= GRID_L) continue;
+    const k = j * GRID_W + i;
+    if (free[k] || blocked[k]) continue;
+    const q = centerOf(i, j);
+    if (q.x < GALLERY.walkMinX || q.x > GALLERY.walkMaxX || q.z < GALLERY.walkMinZ || q.z > GALLERY.walkMaxZ) continue;
+    free[k] = 1;
+    stack.push([i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]);
+  }
+  return free;
+}
+
+function isFree(free, x, z) {
+  const [i, j] = cellOf(x, z);
+  return i >= 0 && j >= 0 && i < GRID_W && j < GRID_L && free[j * GRID_W + i] === 1;
+}
+
+function nearestFree(free, x, z) {
+  let best = null, bestD = Infinity;
+  for (let k = 0; k < free.length; k++) {
+    if (!free[k]) continue;
+    const q = centerOf(k % GRID_W, Math.floor(k / GRID_W));
+    const d = (q.x - x) ** 2 + (q.z - z) ** 2;
+    if (d < bestD) { bestD = d; best = q; }
+  }
+  return best;
+}
+
+// Point d'arrivée pour un impact donné
+function landingSpot(free, hit) {
+  if (hit.y < 0.2) return isFree(free, hit.x, hit.z) ? { x: hit.x, z: hit.z } : nearestFree(free, hit.x, hit.z);
+  // Objet (atelier, mur) : se placer devant, du côté d'où l'on regarde
+  const dx = camera.position.x - hit.x, dz = camera.position.z - hit.z;
+  const dist = Math.hypot(dx, dz) || 1;
+  for (let d = 1.1; d <= Math.min(dist, 3); d += 0.05) {
+    const x = hit.x + (dx / dist) * d, z = hit.z + (dz / dist) * d;
+    if (isFree(free, x, z)) return { x, z };
+  }
+  return nearestFree(free, hit.x, hit.z);
+}
+
+// Repère visuel bref à l'arrivée
+const marker = new THREE.Mesh(
+  new THREE.RingGeometry(0.28, 0.42, 40).rotateX(-Math.PI / 2),
+  new THREE.MeshBasicMaterial({ color: '#f3cb85', transparent: true, depthTest: false, toneMapped: false })
+);
+marker.visible = false;
+marker.renderOrder = 10;
+scene.add(marker);
+let markerTime = 0;
+const MARKER_DURATION = 1.4;
+
+// Petite onde sous le doigt
+function showRipple(x, y) {
+  const dot = document.createElement('div');
+  dot.className = 'tap-ripple';
+  dot.style.left = `${x}px`;
+  dot.style.top = `${y}px`;
+  document.body.appendChild(dot);
+  setTimeout(() => dot.remove(), 600);
+}
+
+const raycaster = new THREE.Raycaster();
+const tapPoint = new THREE.Vector2();
+function tapToMove(clientX, clientY) {
+  const model = eraModels[currentEra];
+  if (!model) return;
+  const rect = canvas.getBoundingClientRect();
+  tapPoint.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
+  camera.updateMatrixWorld();
+  raycaster.setFromCamera(tapPoint, camera);
+  const found = raycaster.intersectObject(model, true).find((h) => h.object.visible);
+  if (!found || found.point.y > 2.6) return; // plafond, charpente : on ne bouge pas
+  if (!freeGrids.has(model)) freeGrids.set(model, buildFreeGrid(model));
+  const spot = landingSpot(freeGrids.get(model), found.point);
+  if (!spot) return;
+  teleportTo(spot.x, spot.z, 0.6);
+  transition.elapsed = -0.25; // court instant pour voir le repère avant de partir
+  showRipple(clientX, clientY);
+  marker.position.set(spot.x, 0.04, spot.z);
+  marker.visible = true;
+  markerTime = MARKER_DURATION;
+}
+
+let tap = null;
+canvas.addEventListener('touchstart', (e) => {
+  const t = e.changedTouches[0];
+  tap = e.touches.length === 1
+    ? { id: t.identifier, x: t.clientX, y: t.clientY, time: performance.now() }
+    : null; // deux doigts : ce n'est pas un toucher de déplacement
+}, { passive: true });
+canvas.addEventListener('touchmove', (e) => {
+  if (!tap) return;
+  for (const t of e.touches) {
+    if (t.identifier === tap.id && Math.hypot(t.clientX - tap.x, t.clientY - tap.y) > TAP_MAX_MOVE) tap = null;
+  }
+}, { passive: true });
+canvas.addEventListener('touchcancel', () => { tap = null; });
+canvas.addEventListener('touchend', (e) => {
+  const start = tap;
+  tap = null;
+  if (!start || e.touches.length || performance.now() - start.time > TAP_MAX_TIME) return;
+  e.preventDefault(); // évite le faux clic de souris, qui annulerait le déplacement
+  tapToMove(start.x, start.y);
+}, { passive: false });
+
+if (window.matchMedia('(pointer: coarse)').matches) {
+  // Indication affichée une fois le chargement terminé
+  const previousOnLoad = loadingManager.onLoad;
+  let hinted = false;
+  loadingManager.onLoad = () => {
+    previousOnLoad();
+    if (!hinted) setTimeout(() => showToast('Touchez pour avancer, glissez pour regarder', 3500), 600);
+    hinted = true;
+  };
+}
+
+// ============================================================
 // Boutons d'interface
 // ============================================================
 for (const btn of presetButtons) {
@@ -1031,7 +1208,7 @@ function animate() {
 
   if (transition) {
     transition.elapsed += dt;
-    const rawT = Math.min(1, transition.elapsed / transition.duration);
+    const rawT = THREE.MathUtils.clamp(transition.elapsed / transition.duration, 0, 1);
     const t = easeInOutCubic(rawT);
     camera.position.lerpVectors(transition.startPos, transition.endPos, t);
     if (!gyroEnabled) {
@@ -1093,6 +1270,14 @@ function animate() {
       pitch = THREE.MathUtils.lerp(pitch, a.pitch, smooth);
     }
     applyCamera();
+  }
+
+  if (markerTime > 0) {
+    markerTime = Math.max(0, markerTime - dt);
+    marker.material.opacity = Math.min(1, markerTime / 0.6);
+    marker.scale.setScalar(1 + 0.25 * (markerTime / MARKER_DURATION));
+    marker.visible = markerTime > 0;
+    needsRender = true;
   }
 
   camera.updateMatrixWorld();
