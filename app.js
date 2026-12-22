@@ -38,25 +38,56 @@ const GALLERY = {
 const PRESETS = {
   entree: {
     label: 'Accueil',
-    pos: bl(0.9, 8.5),        // juste après la porte, face à l'écran 180°
-    target: bl(4.3, 8.8),
+    pos: bl(19.2, 11.2),      // entrée au pignon X = 20,28 (porte Y 9,5-12,65), regard vers l'écran courbe
+    target: bl(14.7, 8.3),
   },
-  stations: {
-    label: 'Stations',
-    pos: bl(7.0, 3.0),        // allée côté fenêtres, vers l'atelier central
-    target: bl(11.0, 6.0),
+  a1: {
+    label: 'Atelier 1',
+    pos: bl(9.1, 10.0),       // borne de l'atelier 1 (maquette de l'abbaye), côté visiteur
+    target: bl(9.1, 11.75),
   },
-  phare: {
-    label: 'Pièce phare',
-    pos: bl(13.5, 7.9),       // dans l'axe, vers la machine du fond
-    target: bl(19.5, 8.0),
+  a6: {
+    label: 'Atelier 6',
+    pos: bl(11.6, 6.8),       // atelier central : cobot et fabrication
+    target: bl(15.3, 4.35),
   },
   ensemble: {
     label: "Vue d'ensemble",
-    pos: bl(1.2, 1.2),        // coin entrée / fenêtres
-    target: bl(19.0, 9.0),
+    pos: bl(19.3, 0.8),       // coin entrée / fenêtres, regard vers le pignon du tableau
+    target: bl(2.0, 9.0),
   },
 };
+
+// ------------------------------------------------------------
+// Parcours complet : ateliers (centre et emprise en repère Blender, d'après le cahier des charges 3D
+// et les décalages appliqués dans Salle_D3_ateliers_v3_d.blend) et tracé au sol.
+// rot = rotation Z de l'atelier ; avec |rot| = 90° l'emprise est tournée.
+// ------------------------------------------------------------
+const ATELIERS = [
+  { n: 1,  nom: "Maquette interactive de l'abbaye", x: 9.10,  y: 11.75, l: 1.6, p: 1.6, rot: 180 },
+  { n: 2,  nom: "Étude d'une arche",                x: 5.05,  y: 12.25, l: 1.3, p: 1.2, rot: 180 },
+  { n: 3,  nom: 'Lever, tirer, compter',            x: 5.75,  y: 6.75,  l: 1.3, p: 1.2, rot: 0 },
+  { n: 11, nom: 'Construire librement : eau et énergie', x: 8.25, y: 6.75, l: 2.6, p: 1.2, rot: 0 },
+  { n: 4,  nom: 'Frise des ingénieurs, 910 à aujourd\'hui', x: 0.60, y: 9.55, l: 5.8, p: 1.2, rot: -90 },
+  { n: 5,  nom: 'Dessine comme un ingénieur',       x: 5.70,  y: 0.65,  l: 7.0, p: 0.7, rot: 0 },
+  { n: 7,  nom: "Une pièce, mille ans d'outils",    x: 7.15,  y: 5.15,  l: 5.3, p: 0.9, rot: 180 },
+  { n: 8,  nom: 'Jumeau numérique de D3',           x: 5.60,  y: 2.50,  l: 2.4, p: 1.3, rot: 0 },
+  { n: 6,  nom: 'Cobot et fabrication',             x: 15.30, y: 4.35,  l: 3.8, p: 2.5, rot: 0 },
+  { n: 10, nom: 'Une usine en direct',              x: 15.00, y: 0.75,  l: 5.2, p: 0.9, rot: 0 },
+  { n: 9,  nom: 'À vous : métiers et formations',   x: 19.83, y: 2.70,  l: 5.4, p: 0.9, rot: 90 },
+];
+for (const a of ATELIERS) {
+  const q = Math.abs(a.rot) === 90;
+  a.dx = q ? a.p : a.l;   // étendue selon X Blender
+  a.dy = q ? a.l : a.p;   // étendue selon Y Blender
+}
+// Écran courbe 180° (A00) : demi-cylindre de rayon 3,30 m centré en (16,30 ; 9,65), ouvert vers l'entrée
+const ECRAN = { x: 16.30, y: 9.65, r: 3.30 };
+// Tracé complet au sol (Blender X ; Y), de l'entrée à la sortie
+const TRACE_COMPLET = [
+  [18.5, 11.95], [12.7, 12.45], [7.8, 8.05], [3.8, 11.75], [1.8, 7.15], [1.6, 1.65],
+  [9.0, 1.65], [10.0, 4.25], [13.8, 1.55], [18.4, 1.15], [19.6, 10.45],
+];
 
 // Ouvertures pour la mini-carte (coordonnées Three.js)
 const MAP_OPENINGS = [
@@ -162,8 +193,8 @@ for (const l of lanternPositions) {
 
 // Accent chaud discret sur la pièce phare (fond de la salle)
 const stageAccent = new THREE.SpotLight('#ffdfb0', 18, 12, Math.PI / 4, 0.55, 1.4);
-stageAccent.position.set(MODEL_OFFSET_X - 8.0, 3.8, -18.5);
-stageAccent.target.position.set(MODEL_OFFSET_X - 8.0, 0.9, -18.5);
+stageAccent.position.set(MODEL_OFFSET_X - 4.35, 3.8, -15.3);
+stageAccent.target.position.set(MODEL_OFFSET_X - 4.35, 0.9, -15.3);
 scene.add(stageAccent);
 scene.add(stageAccent.target);
 parcoursLights.push(stageAccent);
@@ -691,19 +722,42 @@ function worldToMap(x, z) {
 
   // En haut du plan : arches du fond (Z = -36.38)
   // En bas du plan : entrée (Z = 0)
-  const mx = offsetX + (x - GALLERY.wallMinX) * scale;
-  const my = offsetY + (z - GALLERY.wallMinZ) * scale;
+  const mx = offsetX + (GALLERY.wallMaxX - x) * scale;
+  const my = offsetY + (GALLERY.wallMaxZ - z) * scale;
   return { x: mx, y: my, scale, offsetX, offsetY, drawW, drawH };
 }
 
 function mapToWorld(mx, my) {
   const info = worldToMap(0, 0);
-  const wx = GALLERY.wallMinX + (mx - info.offsetX) / info.scale;
-  const wz = GALLERY.wallMinZ + (my - info.offsetY) / info.scale;
+  const wx = GALLERY.wallMaxX - (mx - info.offsetX) / info.scale;
+  const wz = GALLERY.wallMaxZ - (my - info.offsetY) / info.scale;
   return { x: wx, z: wz };
 }
 
+// Badge « atelier le plus proche »
+const ateliersBadge = document.getElementById('atelier-badge');
+let badgeKey = '';
+function updateAtelierBadge() {
+  const bx = -camera.position.z;                 // Blender X
+  const by = MODEL_OFFSET_X - camera.position.x; // Blender Y
+  let best = null, bestD = 2.2;
+  for (const a of ATELIERS) {
+    const ddx = Math.max(Math.abs(bx - a.x) - a.dx / 2, 0);
+    const ddy = Math.max(Math.abs(by - a.y) - a.dy / 2, 0);
+    const d = Math.hypot(ddx, ddy);
+    if (d < bestD) { bestD = d; best = a; }
+  }
+  if (!best && Math.hypot(bx - ECRAN.x, by - ECRAN.y) < ECRAN.r + 1.2) best = { n: 0, nom: 'Écran courbe 180° : accueil' };
+  const key = best ? best.n : '';
+  if (key === badgeKey) return;
+  badgeKey = key;
+  if (!best) { ateliersBadge.classList.remove('show'); return; }
+  ateliersBadge.textContent = best.n ? `Atelier ${best.n} · ${best.nom}` : best.nom;
+  ateliersBadge.classList.add('show');
+}
+
 function drawMinimap() {
+  updateAtelierBadge();
   if (minimapPanel.classList.contains('collapsed')) return;
   const w = minimapCanvas.width;
   const h = minimapCanvas.height;
@@ -711,8 +765,8 @@ function drawMinimap() {
 
   ctx.clearRect(0, 0, w, h);
 
-  const tl = worldToMap(GALLERY.wallMinX, GALLERY.wallMinZ);
-  const br = worldToMap(GALLERY.wallMaxX, GALLERY.wallMaxZ);
+  const tl = worldToMap(GALLERY.wallMaxX, GALLERY.wallMaxZ);
+  const br = worldToMap(GALLERY.wallMinX, GALLERY.wallMinZ);
   const rw = br.x - tl.x;
   const rh = br.y - tl.y;
 
@@ -720,24 +774,57 @@ function drawMinimap() {
   ctx.fillStyle = 'rgba(35, 43, 58, 0.9)';
   ctx.fillRect(tl.x, tl.y, rw, rh);
 
-  // Pièce phare (Blender X ∈ [17 ; 19,75], Y ∈ [6,7 ; 9,28])
-  const phareA = worldToMap(MODEL_OFFSET_X - 9.28, -19.75);
-  const phareB = worldToMap(MODEL_OFFSET_X - 6.7, -17.02);
-  ctx.fillStyle = 'rgba(229, 179, 101, 0.3)';
-  ctx.fillRect(phareA.x, phareA.y, phareB.x - phareA.x, phareB.y - phareA.y);
-  ctx.strokeStyle = 'rgba(229, 179, 101, 0.7)';
-  ctx.lineWidth = 1.2;
-  ctx.strokeRect(phareA.x, phareA.y, phareB.x - phareA.x, phareB.y - phareA.y);
+  // Blender (X, Y) -> point de la mini-carte
+  const mp = (xb, yb) => worldToMap(MODEL_OFFSET_X - yb, -xb);
 
-  // Écran d'accueil 180° (approximé par un segment, Blender X ≈ 2,4 ; Y ∈ [6,1 ; 11,5])
-  const scrA = worldToMap(MODEL_OFFSET_X - 6.1, -2.4);
-  const scrB = worldToMap(MODEL_OFFSET_X - 11.5, -2.4);
+  // Écran courbe 180° (A00)
+  const ec = mp(ECRAN.x, ECRAN.y);
   ctx.beginPath();
-  ctx.moveTo(scrA.x, scrA.y);
-  ctx.lineTo(scrB.x, scrB.y);
-  ctx.strokeStyle = 'rgba(100, 181, 246, 0.8)';
-  ctx.lineWidth = 2;
+  // demi-cercle de -41° à -221° (repère Blender), ouvert vers le coin de l'entrée
+  for (let i = 0; i <= 24; i++) {
+    const t = THREE.MathUtils.degToRad(-41 - (180 * i) / 24);
+    const q = mp(ECRAN.x + ECRAN.r * Math.cos(t), ECRAN.y + ECRAN.r * Math.sin(t));
+    if (i === 0) ctx.moveTo(q.x, q.y); else ctx.lineTo(q.x, q.y);
+  }
+  ctx.strokeStyle = 'rgba(100, 181, 246, 0.9)';
+  ctx.lineWidth = 3;
   ctx.stroke();
+
+  // Ateliers
+  ctx.font = '700 9px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (const a of ATELIERS) {
+    const p1 = mp(a.x - a.dx / 2, a.y - a.dy / 2);
+    const p2 = mp(a.x + a.dx / 2, a.y + a.dy / 2);
+    const rx = Math.min(p1.x, p2.x), ry = Math.min(p1.y, p2.y);
+    const rw2 = Math.abs(p2.x - p1.x), rh2 = Math.abs(p2.y - p1.y);
+    ctx.fillStyle = 'rgba(229, 179, 101, 0.32)';
+    ctx.fillRect(rx, ry, rw2, rh2);
+    ctx.strokeStyle = 'rgba(229, 179, 101, 0.8)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(rx, ry, rw2, rh2);
+    ctx.fillStyle = '#fff3d6';
+    ctx.fillText(String(a.n), rx + rw2 / 2, ry + rh2 / 2);
+  }
+  ctx.textBaseline = 'alphabetic';
+
+  // Tracé complet (flèche à l'arrivée)
+  ctx.beginPath();
+  TRACE_COMPLET.forEach(([xb, yb], i) => {
+    const q = mp(xb, yb);
+    if (i === 0) ctx.moveTo(q.x, q.y); else ctx.lineTo(q.x, q.y);
+  });
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+  ctx.setLineDash([4, 3]);
+  ctx.lineWidth = 1.3;
+  ctx.stroke();
+  ctx.setLineDash([]);
+  const st = mp(TRACE_COMPLET[0][0], TRACE_COMPLET[0][1]);
+  ctx.beginPath();
+  ctx.arc(st.x, st.y, 4, 0, Math.PI * 2);
+  ctx.fillStyle = '#5be37a';
+  ctx.fill();
 
   // Murs principaux
   ctx.strokeStyle = 'rgba(235, 240, 248, 0.78)';
@@ -778,13 +865,13 @@ function drawMinimap() {
   ctx.fillStyle = 'rgba(210, 219, 232, 0.72)';
   ctx.font = '600 9px system-ui, sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText('PIÈCE PHARE', tl.x + rw / 2, tl.y - 5);
-  ctx.fillText('ACCUEIL', tl.x + rw / 2, br.y + 11);
+  ctx.fillText('TABLEAU', tl.x + rw / 2, tl.y - 5);
+  ctx.fillText('ENTRÉE', tl.x + rw / 2, br.y + 11);
 
   // Position caméra & cône de vision (FOV) basé sur la direction réelle de la caméra
   const p = worldToMap(camera.position.x, camera.position.z);
   camera.getWorldDirection(camForward);
-  const angle = Math.atan2(camForward.z, camForward.x); // En canvas : +X droite, +Y = +Z (vers l'entrée)
+  const angle = Math.atan2(-camForward.z, -camForward.x); // En canvas : +X droite, +Y = +Z (vers l'entrée)
   const fovRad = THREE.MathUtils.degToRad(camera.fov) * 0.9;
   const coneLen = 28;
 
