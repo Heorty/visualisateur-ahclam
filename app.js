@@ -456,6 +456,29 @@ dracoLoader.setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.170.0/examples/
 const gltfLoader = new GLTFLoader(loadingManager);
 gltfLoader.setDRACOLoader(dracoLoader);
 
+// Parquet : texture légère (JPEG 512 px), UV calculés dans l'appli (1 m = 1 répétition), donc indépendants de l'export
+let parquetTex = null;
+function addParquet(root) {
+  root.traverse((o) => {
+    if (!o.isMesh || !/^Sol_parquet/.test(o.name)) return;
+    if (!parquetTex) {
+      parquetTex = new THREE.TextureLoader().load('./textures/parquet_lames.jpg');
+      parquetTex.colorSpace = THREE.SRGBColorSpace;
+      parquetTex.wrapS = parquetTex.wrapT = THREE.RepeatWrapping;
+      parquetTex.anisotropy = 8;
+    }
+    const pos = o.geometry.attributes.position;
+    const uv = new Float32Array(pos.count * 2);
+    for (let i = 0; i < pos.count; i++) { uv[2 * i] = pos.getX(i); uv[2 * i + 1] = -pos.getZ(i); } // glTF : X = X Blender, Z = -Y Blender
+    o.geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    o.material = o.material.clone();
+    o.material.map = parquetTex;
+    o.material.color.set('#ffffff');
+    o.material.roughness = 0.45;
+    o.material.needsUpdate = true;
+  });
+}
+
 const eraModels = {};
 function loadEra(era, url) {
  gltfLoader.load(
@@ -496,6 +519,7 @@ function loadEra(era, url) {
     // Repère Blender → Three.js : pivot +90° autour de Y puis décalage (voir configuration)
     model.rotation.y = Math.PI / 2;
     model.position.x = MODEL_OFFSET_X;
+    if (era === 'apres') addParquet(model);
     model.visible = (era === currentEra);
     eraModels[era] = model;
     scene.add(model);
