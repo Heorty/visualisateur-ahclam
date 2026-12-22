@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { DESCRIPTIONS } from './descriptions.js';
 
 // ============================================================
 // Configuration géométrique — salle D3, parcours de visite v3
@@ -10,7 +12,7 @@ import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 // pour que l'entrée soit en Z = 0 et le fond en Z = -20,28 (axe long vers -Z, comme l'ancien visualiseur).
 // Conversion Blender (X, Y) → Three.js : x = 6,575 − Y ; z = −X ; y = hauteur.
 // ============================================================
-const MODEL_URL = './salle_d3_parcours_v3.glb';
+const MODEL_URL = './salle_d3_v9.glb';
 const RUINE_URL = './salle_d3_ruine.glb';  // état avant rénovation (ruine)
 const EYE_HEIGHT = 1.60;
 const ROOM_W = 13.15;   // largeur (Blender Y)
@@ -44,11 +46,11 @@ const PRESETS = {
   a1: {
     label: 'Atelier 1',
     pos: bl(9.1, 10.0),       // borne de l'atelier 1 (maquette de l'abbaye), côté visiteur
-    target: bl(9.1, 11.75),
+    target: bl(9.1, 11.75).setY(0.8),   // regard baissé vers la maquette
   },
   a6: {
     label: 'Atelier 6',
-    pos: bl(11.6, 6.8),       // atelier central : cobot et fabrication
+    pos: bl(12.3, 5.4),       // atelier central : cobot et fabrication
     target: bl(15.3, 4.35),
   },
   ensemble: {
@@ -64,29 +66,29 @@ const PRESETS = {
 // rot = rotation Z de l'atelier ; avec |rot| = 90° l'emprise est tournée.
 // ------------------------------------------------------------
 const ATELIERS = [
-  { n: 1,  nom: "Maquette interactive de l'abbaye", x: 9.10,  y: 11.75, l: 1.6, p: 1.6, rot: 180 },
-  { n: 2,  nom: "Étude d'une arche",                x: 5.05,  y: 12.25, l: 1.3, p: 1.2, rot: 180 },
-  { n: 3,  nom: 'Lever, tirer, compter',            x: 5.75,  y: 6.75,  l: 1.3, p: 1.2, rot: 0 },
-  { n: 11, nom: 'Construire librement : eau et énergie', x: 8.25, y: 6.75, l: 2.6, p: 1.2, rot: 0 },
-  { n: 4,  nom: 'Frise des ingénieurs, 910 à aujourd\'hui', x: 0.60, y: 9.55, l: 5.8, p: 1.2, rot: -90 },
-  { n: 5,  nom: 'Dessine comme un ingénieur',       x: 5.70,  y: 0.65,  l: 7.0, p: 0.7, rot: 0 },
-  { n: 7,  nom: "Une pièce, mille ans d'outils",    x: 7.15,  y: 5.15,  l: 5.3, p: 0.9, rot: 180 },
-  { n: 8,  nom: 'Jumeau numérique de D3',           x: 5.60,  y: 2.50,  l: 2.4, p: 1.3, rot: 0 },
-  { n: 6,  nom: 'Cobot et fabrication',             x: 15.30, y: 4.35,  l: 3.8, p: 2.5, rot: 0 },
-  { n: 10, nom: 'Une usine en direct',              x: 15.00, y: 0.75,  l: 5.2, p: 0.9, rot: 0 },
-  { n: 9,  nom: 'À vous : métiers et formations',   x: 19.83, y: 2.70,  l: 5.4, p: 0.9, rot: 90 },
+  { n: 1, nom: "Maquette interactive de l'abbaye", x: 9.10, y: 11.750, l: 1.6, p: 1.6, rot: 180 },
+  { n: 2, nom: "Étude d'une arche", x: 5.05, y: 12.250, l: 1.3, p: 1.2, rot: 180 },
+  { n: 3, nom: 'Lever, tirer, compter', x: 5.75, y: 6.750, l: 1.3, p: 1.2, rot: 0 },
+  { n: 11, nom: 'Construire librement : eau et énergie', x: 8.15, y: 6.750, l: 2.6, p: 1.2, rot: 0 },
+  { n: 4, nom: 'Frise des ingénieurs, 910 à aujourd\'hui', x: 0.60, y: 9.550, l: 5.8, p: 1.2, rot: -90 },
+  { n: 5, nom: 'Dessine comme un ingénieur', x: 5.70, y: 0.750, l: 7.0, p: 0.7, rot: 0 },
+  { n: 7, nom: "Une pièce, mille ans d'outils", x: 7.15, y: 5.150, l: 5.3, p: 0.9, rot: 180 },
+  { n: 8, nom: 'Jumeau numérique de D3', x: 5.25, y: 2.975, l: 1.7, p: 0.95, rot: 0 },
+  { n: 6, nom: 'Cobot et fabrication', x: 15.30, y: 4.350, l: 3.8, p: 2.5, rot: 0 },
+  { n: 10, nom: 'Une usine en direct', x: 15.00, y: 0.850, l: 5.2, p: 0.9, rot: 0 },
+  { n: 9, nom: 'À vous : métiers et formations', x: 19.83, y: 3.100, l: 5.4, p: 0.9, rot: 90 },
 ];
 for (const a of ATELIERS) {
   const q = Math.abs(a.rot) === 90;
   a.dx = q ? a.p : a.l;   // étendue selon X Blender
   a.dy = q ? a.l : a.p;   // étendue selon Y Blender
 }
-// Écran courbe 180° (A00) : demi-cylindre de rayon 3,30 m centré en (16,30 ; 9,65), ouvert vers l'entrée
-const ECRAN = { x: 16.30, y: 9.65, r: 3.30 };
+// Écran courbe (A00) : arc de rayon 3.70 m centré en (16.63 ; 10.03), angles 152° à 307° (repère Blender)
+const ECRAN = { x: 16.63, y: 10.03, r: 3.7, a0: 152, a1: 307 };
 // Tracé complet au sol (Blender X ; Y), de l'entrée à la sortie : courbe exportée de Blender
 const TRACE_COMPLET = [
-  [19.7,11.9],[19.201,11.928],[18.702,11.956],[18.202,11.984],[17.703,12.012],[17.204,12.041],[16.705,12.069],[16.206,12.097],[15.656,12.128],[15.107,12.159],[14.608,12.187],[14.109,12.215],[13.61,12.243],[13.061,12.274],[12.518,12.217],[12.035,11.957],[11.607,11.697],[11.137,11.412],[10.71,11.152],[10.282,10.893],[9.812,10.607],[9.385,10.348],[8.915,10.062],[8.487,9.803],[8.017,9.518],[7.539,9.248],[6.999,9.169],[6.481,9.337],[6.047,9.675],[5.62,10.021],[5.193,10.368],[4.766,10.715],[4.289,10.98],[3.745,11.008],[3.244,10.792],[2.865,10.395],[2.51,9.976],[2.155,9.556],[1.806,9.131],[1.616,8.62],[1.611,8.07],[1.618,7.57],[1.625,7.07],[1.632,6.57],[1.639,6.02],[1.646,5.521],[1.653,5.021],[1.66,4.521],[1.668,3.971],[1.675,3.421],[1.755,2.881],[2.107,2.47],[2.629,2.325],[3.144,2.496],[3.611,2.786],[4.036,3.05],[4.519,3.31],[5.062,3.36],[5.56,3.316],[6.058,3.273],[6.606,3.225],[7.123,3.051],[7.581,2.746],[8.039,2.442],[8.559,2.278],[9.097,2.365],[9.538,2.685],[9.84,3.144],[10.179,3.573],[10.666,3.818],[11.211,3.822],[11.718,3.612],[12.213,3.373],[12.709,3.134],[13.204,2.895],[13.731,2.747],[14.224,2.667],[14.718,2.587],[15.261,2.5],[15.754,2.42],[16.248,2.341],[16.759,2.15],[17.235,1.874],[17.73,1.642],[18.251,1.767],[18.533,2.223],[18.605,2.768],[18.676,3.314],[18.74,3.81],[18.812,4.355],[18.876,4.851],[18.947,5.396],[19.012,5.892],[19.077,6.388],[19.148,6.933],[19.212,7.429],[19.284,7.974],[19.355,8.52],[19.426,9.065],[19.491,9.561],[19.562,10.106],[19.6,10.4]
-];  // parcours_courbe_points_v3.json (102 points, 53.6 m ; départ [19.7, 11.9], arrivée [19.6, 10.4])
+  [19.7,12.05],[19.21,12.153],[18.719,12.255],[18.228,12.355],[17.737,12.452],[17.244,12.54],[16.748,12.609],[16.249,12.653],[15.748,12.672],[15.247,12.669],[14.747,12.646],[14.248,12.599],[13.755,12.511],[13.269,12.389],[12.796,12.226],[12.356,11.987],[11.944,11.703],[11.543,11.402],[11.149,11.094],[10.749,10.792],[10.338,10.506],[9.907,10.25],[9.46,10.024],[9.008,9.809],[8.552,9.601],[8.089,9.409],[7.615,9.249],[7.119,9.198],[6.631,9.303],[6.197,9.55],[5.809,9.867],[5.42,10.183],[5.032,10.5],[4.626,10.792],[4.162,10.976],[3.666,10.957],[3.22,10.737],[2.862,10.388],[2.536,10.007],[2.212,9.625],[1.901,9.233],[1.682,8.784],[1.612,8.29],[1.614,7.789],[1.622,7.288],[1.629,6.787],[1.636,6.286],[1.642,5.785],[1.649,5.284],[1.656,4.784],[1.663,4.283],[1.669,3.782],[1.695,3.282],[1.842,2.807],[2.237,2.522],[2.727,2.581],[3.142,2.858],[3.492,3.216],[3.819,3.595],[4.201,3.917],[4.658,4.117],[5.152,4.193],[5.653,4.196],[6.151,4.143],[6.606,3.942],[6.982,3.612],[7.327,3.249],[7.672,2.886],[8.05,2.557],[8.496,2.337],[8.99,2.361],[9.421,2.609],[9.743,2.992],[10.041,3.393],[10.434,3.699],[10.916,3.818],[11.408,3.737],[11.868,3.54],[12.319,3.322],[12.77,3.103],[13.228,2.901],[13.708,2.761],[14.201,2.67],[14.696,2.591],[15.19,2.511],[15.685,2.432],[16.178,2.342],[16.652,2.184],[17.097,1.955],[17.547,1.736],[18.039,1.723],[18.399,2.052],[18.536,2.531],[18.577,3.03],[18.586,3.531],[18.596,4.032],[18.634,4.531],[18.703,5.028],[18.808,5.517],[18.95,5.998],[19.126,6.466],[19.323,6.927],[19.472,7.405],[19.561,7.898],[19.605,8.397],[19.618,8.897],[19.617,9.398],[19.609,9.899],[19.6,10.4]
+];  // parcours_courbe_points_v7.json (109 points, 54.1 m)
 
 // Ouvertures pour la mini-carte (coordonnées Three.js)
 const MAP_OPENINGS = [
@@ -130,13 +132,17 @@ const renderer = new THREE.WebGLRenderer({
   antialias: true,
   powerPreference: 'high-performance',
 });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+// Rien ne bouge dans la salle : les ombres sont calculées seulement quand le modèle change.
+renderer.shadowMap.autoUpdate = false;
+// Image redessinée seulement quand quelque chose a changé.
+let needsRender = true;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#cfd8e3');
@@ -462,7 +468,7 @@ function addParquet(root) {
   root.traverse((o) => {
     if (!o.isMesh || !/^Sol_parquet/.test(o.name)) return;
     if (!parquetTex) {
-      parquetTex = new THREE.TextureLoader().load('./textures/parquet_lames.jpg');
+      parquetTex = new THREE.TextureLoader().load('./textures/parquet_lames.jpg', () => { needsRender = true; });
       parquetTex.colorSpace = THREE.SRGBColorSpace;
       parquetTex.wrapS = parquetTex.wrapT = THREE.RepeatWrapping;
       parquetTex.anisotropy = 8;
@@ -479,7 +485,43 @@ function addParquet(root) {
   });
 }
 
+// Verre : simple transparence (la « transmission » redessinait toute la scène derrière les vitres)
+function simplifyGlass(material) {
+  if (!material.transmission) return;
+  material.transmission = 0;
+  material.transparent = true;
+  material.opacity = 0.22;
+  material.depthWrite = false;
+  material.needsUpdate = true;
+}
+
+// Fusion des objets qui partagent un matériau : beaucoup moins d'appels de dessin
+function mergeByMaterial(model) {
+  model.updateMatrixWorld(true);
+  const groups = new Map();
+  model.traverse((o) => {
+    if (!o.isMesh || !o.visible || Array.isArray(o.material) || o.matrixWorld.determinant() < 0) return;
+    const attrs = Object.keys(o.geometry.attributes).sort().join();
+    const key = [o.material.uuid, attrs, !!o.geometry.index, o.castShadow, o.receiveShadow].join('|');
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(o);
+  });
+  for (const meshes of groups.values()) {
+    if (meshes.length < 2) continue;
+    const geometries = meshes.map((m) => m.geometry.clone().applyMatrix4(m.matrixWorld));
+    const merged = mergeGeometries(geometries);
+    geometries.forEach((g) => g.dispose());
+    if (!merged) continue;
+    const mesh = new THREE.Mesh(merged, meshes[0].material);
+    mesh.castShadow = meshes[0].castShadow;
+    mesh.receiveShadow = meshes[0].receiveShadow;
+    meshes.forEach((m) => { m.removeFromParent(); m.geometry.dispose(); });
+    model.add(mesh); // le modèle n'est pas encore pivoté : mêmes coordonnées
+  }
+}
+
 const eraModels = {};
+let ecranToile = null;
 function loadEra(era, url) {
  gltfLoader.load(
   url,
@@ -493,6 +535,7 @@ function loadEra(era, url) {
           child.visible = false;
           return;
         }
+        simplifyGlass(child.material);
         const isGlass = /Vitre|Verre|Oculus_Vitre|Lanterne_.*_Verre/i.test(name);
         if (!isGlass) {
           child.castShadow = true;
@@ -505,24 +548,33 @@ function loadEra(era, url) {
           }
           // Fond bleu homogène sur les toiles d'écrans (tranches & dos)
           if (/^Ecran_Toile_Public_/i.test(name)) {
-            child.material = new THREE.MeshStandardMaterial({
+            ecranToile = ecranToile || new THREE.MeshStandardMaterial({
               color: new THREE.Color('#0f3d8f'),
               emissive: new THREE.Color('#0f3d8f'),
               emissiveIntensity: 0.45,
               roughness: 0.55,
               metalness: 0.0,
             });
+            child.material = ecranToile;
           }
         }
       }
     });
+    if (era === 'apres') {
+      addParquet(model);
+      // Repère de modélisation resté dans l'export, au niveau du parquet : masqué
+      const repere = model.getObjectByName('A00_sol_ref');
+      if (repere) repere.visible = false;
+    }
+    mergeByMaterial(model);
     // Repère Blender → Three.js : pivot +90° autour de Y puis décalage (voir configuration)
     model.rotation.y = Math.PI / 2;
     model.position.x = MODEL_OFFSET_X;
-    if (era === 'apres') addParquet(model);
     model.visible = (era === currentEra);
     eraModels[era] = model;
     scene.add(model);
+    renderer.shadowMap.needsUpdate = true;
+    needsRender = true;
   },
   (xhr) => {
     if (xhr.lengthComputable && xhr.total > 0) {
@@ -546,10 +598,16 @@ function loadEra(era, url) {
 }
 let currentEra = 'apres';
 loadEra('apres', MODEL_URL);
-loadEra('avant', RUINE_URL);
+let ruineDemandee = false; // la ruine n'est téléchargée qu'au premier clic sur « Avant »
 
 function setEra(era) {
   currentEra = era;
+  if (era === 'avant' && !ruineDemandee) {
+    ruineDemandee = true;
+    loadEra('avant', RUINE_URL);
+  }
+  renderer.shadowMap.needsUpdate = true;
+  needsRender = true;
   for (const k in eraModels) eraModels[k].visible = (k === era);
   parcoursLights.forEach((l) => { l.visible = (era === 'apres'); });
   document.querySelectorAll('.era-btn').forEach((b) => {
@@ -557,7 +615,7 @@ function setEra(era) {
     b.classList.toggle('active', on);
     b.setAttribute('aria-pressed', on);
   });
-  showToast(era === 'avant' ? 'État avant rénovation (ruine)' : 'Après rénovation : parcours v3', 1800);
+  showToast(era === 'avant' ? 'État avant rénovation (ruine)' : 'Après rénovation', 1800);
 }
 document.querySelectorAll('.era-btn').forEach((b) => b.addEventListener('click', () => setEra(b.dataset.era)));
 
@@ -695,6 +753,7 @@ setMinimapCollapsed(window.innerWidth <= 720);
 
 btnMinimapToggle.addEventListener('click', () => {
   setMinimapCollapsed(!minimapPanel.classList.contains('collapsed'));
+  needsRender = true;
 });
 
 btnHelp.addEventListener('click', () => helpModal.classList.remove('hidden'));
@@ -760,6 +819,11 @@ function mapToWorld(mx, my) {
 // Badge « atelier le plus proche »
 const ateliersBadge = document.getElementById('atelier-badge');
 let badgeKey = '';
+const badgeTitle = document.getElementById('atelier-titre');
+const badgePart = document.getElementById('atelier-partie');
+const badgeText = document.getElementById('atelier-texte');
+// Sur petit écran, toucher le menu affiche ou masque la description
+ateliersBadge.addEventListener('click', () => ateliersBadge.classList.toggle('open'));
 function updateAtelierBadge() {
   const bx = -camera.position.z;                 // Blender X
   const by = MODEL_OFFSET_X - camera.position.x; // Blender Y
@@ -770,12 +834,15 @@ function updateAtelierBadge() {
     const d = Math.hypot(ddx, ddy);
     if (d < bestD) { bestD = d; best = a; }
   }
-  if (!best && Math.hypot(bx - ECRAN.x, by - ECRAN.y) < ECRAN.r + 1.2) best = { n: 0, nom: 'Écran courbe 180° : accueil' };
+  if (!best && Math.hypot(bx - ECRAN.x, by - ECRAN.y) < ECRAN.r + 1.2) best = { n: 0, nom: 'Écran courbe : accueil' };
   const key = best ? best.n : '';
   if (key === badgeKey) return;
   badgeKey = key;
   if (!best) { ateliersBadge.classList.remove('show'); return; }
-  ateliersBadge.textContent = best.n ? `Atelier ${best.n} · ${best.nom}` : best.nom;
+  const desc = DESCRIPTIONS[best.n];
+  badgeTitle.textContent = best.n ? `Atelier ${best.n} · ${best.nom}` : best.nom;
+  badgePart.textContent = desc ? desc.partie : '';
+  badgeText.textContent = desc ? desc.texte : '';
   ateliersBadge.classList.add('show');
 }
 
@@ -803,9 +870,8 @@ function drawMinimap() {
   // Écran courbe 180° (A00)
   const ec = mp(ECRAN.x, ECRAN.y);
   ctx.beginPath();
-  // demi-cercle de -41° à -221° (repère Blender), ouvert vers le coin de l'entrée
   for (let i = 0; i <= 24; i++) {
-    const t = THREE.MathUtils.degToRad(-41 - (180 * i) / 24);
+    const t = THREE.MathUtils.degToRad(ECRAN.a0 + ((ECRAN.a1 - ECRAN.a0) * i) / 24);
     const q = mp(ECRAN.x + ECRAN.r * Math.cos(t), ECRAN.y + ECRAN.r * Math.sin(t));
     if (i === 0) ctx.moveTo(q.x, q.y); else ctx.lineTo(q.x, q.y);
   }
@@ -938,12 +1004,18 @@ window.addEventListener('resize', () => {
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
   renderer.setSize(w, h);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+  needsRender = true;
 });
 
 // ============================================================
 // Boucle de rendu
 // ============================================================
+const lastCameraMatrix = new THREE.Matrix4();
+canvas.addEventListener('webglcontextrestored', () => {
+  renderer.shadowMap.needsUpdate = true;
+  needsRender = true;
+});
 const clock = new THREE.Clock();
 const moveDir = new THREE.Vector3();
 const forwardVec = new THREE.Vector3();
@@ -1023,8 +1095,13 @@ function animate() {
     applyCamera();
   }
 
-  renderer.render(scene, camera);
-  drawMinimap();
+  camera.updateMatrixWorld();
+  if (needsRender || !camera.matrixWorld.equals(lastCameraMatrix)) {
+    needsRender = false;
+    lastCameraMatrix.copy(camera.matrixWorld);
+    renderer.render(scene, camera);
+    drawMinimap();
+  }
 }
 
 animate();

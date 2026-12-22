@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Salle D3 — Visualiseur 3D · Parcours v3</title>
-  <meta name="description" content="Visite virtuelle interactive en 3D de la salle D3 (abbaye de Cluny) — parcours de visite v3." />
+  <title>Salle D3 — Visualiseur 3D · Parcours de visite</title>
+  <meta name="description" content="Visite virtuelle interactive en 3D de la salle D3 (abbaye de Cluny) — parcours de visite." />
   <link rel="stylesheet" href="style.css" />
   <script type="importmap">
     {
@@ -38,9 +38,13 @@
   <!-- En-tête discret (haut gauche) -->
   <header class="hud-title glass">
     <span class="hud-eyebrow">Visite virtuelle 3D</span>
-    <strong>Salle D3 · Parcours v3</strong>
+    <strong>Salle D3 · Parcours de visite</strong>
   </header>
-  <div id="atelier-badge" class="atelier-badge glass" aria-live="polite"></div>
+  <div id="atelier-badge" class="atelier-badge glass" aria-live="polite">
+    <strong id="atelier-titre"></strong>
+    <span id="atelier-partie"></span>
+    <p id="atelier-texte"></p>
+  </div>
 
   <!-- Mini-carte interactive (haut droite) -->
   <aside id="minimap-panel" class="minimap-panel glass" aria-label="Plan interactif de la salle">
