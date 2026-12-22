@@ -83,6 +83,26 @@ for (const a of ATELIERS) {
   a.dx = q ? a.p : a.l;   // étendue selon X Blender
   a.dy = q ? a.l : a.p;   // étendue selon Y Blender
 }
+// Stands dans l'ordre de la visite (celui du tracé au sol). « vue » = où se placer,
+// « vers » = ce qu'on regarde (X, Y Blender), « h » = hauteur regardée.
+const STANDS = [
+  { n: 0,  vue: [19.5, 11.5], vers: [14.7, 8.3],  h: 1.6 },
+  { n: 1,  vue: [9.1, 9.7],   vers: [9.1, 11.75], h: 0.8 },
+  { n: 11, vue: [8.15, 8.9],  vers: [8.15, 6.75], h: 0.9 },
+  { n: 3,  vue: [5.6, 8.9],   vers: [5.75, 6.75], h: 1.0 },
+  { n: 2,  vue: [5.05, 10.0], vers: [5.05, 12.25], h: 0.8 },
+  { n: 4,  vue: [3.4, 8.7],   vers: [0.6, 8.3],   h: 1.3 },
+  { n: 5,  vue: [3.2, 2.7],   vers: [4.6, 0.6],   h: 0.9 },
+  { n: 8,  vue: [5.25, 4.4],  vers: [5.25, 2.95], h: 0.3 },
+  { n: 7,  vue: [7.15, 3.2],  vers: [7.15, 5.15], h: 0.9 },
+  { n: 6,  vue: [12.3, 5.4],  vers: [15.3, 4.35], h: 1.1 },
+  { n: 10, vue: [13.3, 2.9],  vers: [14.8, 0.8],  h: 0.9 },
+  { n: 9,  vue: [16.3, 3.1],  vers: [19.9, 3.1],  h: 1.4 },
+];
+for (const s of STANDS) {
+  PRESETS[`stand${s.n}`] = { pos: bl(...s.vue), target: bl(...s.vers).setY(s.h) };
+}
+
 // Écran courbe (A00) : arc de rayon 3.70 m centré en (16.63 ; 10.03), angles 152° à 307° (repère Blender)
 const ECRAN = { x: 16.63, y: 10.03, r: 3.7, a0: 152, a1: 307 };
 // Tracé complet au sol (Blender X ; Y), de l'entrée à la sortie : courbe exportée de Blender
@@ -208,6 +228,7 @@ parcoursLights.push(stageAccent);
 // État de la caméra & navigation
 // ============================================================
 let yaw = 0;
+let currentStand = 0;   // stand choisi avec les flèches ; null si le visiteur s'est déplacé librement
 let pitch = 0;
 const velocity = new THREE.Vector3();
 const pressedKeys = new Set();
@@ -410,6 +431,7 @@ function setPresetImmediate(key) {
 function goToPreset(key, duration = 0.95) {
   const p = PRESETS[key];
   if (!p) return;
+  if (!key.startsWith('stand')) currentStand = key === 'entree' ? 0 : null;
   setZoom(FOV_NORMAL);
   const endPos = p.pos.clone();
   clampToGallery(endPos);
@@ -435,6 +457,7 @@ function goToPreset(key, duration = 0.95) {
 }
 
 function teleportTo(x, z, duration = 0.85) {
+  currentStand = null;
   const endPos = new THREE.Vector3(x, EYE_HEIGHT, z);
   clampToGallery(endPos);
   transition = {
@@ -1076,7 +1099,7 @@ function setMinimapCollapsed(collapsed) {
 }
 
 // Replier la mini-carte par défaut sur mobile pour alléger l'interface
-setMinimapCollapsed(window.innerWidth <= 720);
+setMinimapCollapsed(window.innerWidth <= 720 || window.innerHeight <= 500);
 
 btnMinimapToggle.addEventListener('click', () => {
   setMinimapCollapsed(!minimapPanel.classList.contains('collapsed'));
@@ -1151,7 +1174,46 @@ const badgePart = document.getElementById('atelier-partie');
 const badgeText = document.getElementById('atelier-texte');
 // Sur petit écran, toucher le menu affiche ou masque la description
 ateliersBadge.addEventListener('click', () => ateliersBadge.classList.toggle('open'));
+// Flèches de stand en stand
+const standName = document.getElementById('stand-name');
+let shownStand = -1;
+
+function nearestStand() {
+  const bx = -camera.position.z, by = MODEL_OFFSET_X - camera.position.x;
+  let best = 0, bestD = Infinity;
+  STANDS.forEach((s, i) => {
+    const a = ATELIERS.find((x) => x.n === s.n);
+    const d = a
+      ? Math.hypot(Math.max(Math.abs(bx - a.x) - a.dx / 2, 0), Math.max(Math.abs(by - a.y) - a.dy / 2, 0))
+      : Math.hypot(bx - ECRAN.x, by - ECRAN.y);
+    if (d < bestD) { bestD = d; best = i; }
+  });
+  return best;
+}
+
+function updateStandName() {
+  if (currentStand !== null && !transition) {
+    const p = PRESETS[`stand${STANDS[currentStand].n}`].pos;
+    if (Math.hypot(camera.position.x - p.x, camera.position.z - p.z) > 0.7) currentStand = null;
+  }
+  const i = currentStand ?? nearestStand();
+  if (i === shownStand) return;
+  shownStand = i;
+  const a = ATELIERS.find((x) => x.n === STANDS[i].n);
+  standName.textContent = a ? `${a.n} · ${a.nom}` : 'Accueil';
+}
+
+function stepStand(step) {
+  const from = currentStand ?? nearestStand();
+  currentStand = (from + step + STANDS.length) % STANDS.length;
+  goToPreset(`stand${STANDS[currentStand].n}`, 0.9);
+  needsRender = true;
+}
+document.getElementById('btn-stand-prev').addEventListener('click', () => stepStand(-1));
+document.getElementById('btn-stand-next').addEventListener('click', () => stepStand(1));
+
 function updateAtelierBadge() {
+  updateStandName();
   const bx = -camera.position.z;                 // Blender X
   const by = MODEL_OFFSET_X - camera.position.x; // Blender Y
   let best = null, bestD = 2.2;
@@ -1161,6 +1223,8 @@ function updateAtelierBadge() {
     const d = Math.hypot(ddx, ddy);
     if (d < bestD) { bestD = d; best = a; }
   }
+  // Arrivé par les flèches : le menu décrit le stand choisi, même si un voisin est plus proche
+  if (currentStand !== null) best = ATELIERS.find((x) => x.n === STANDS[currentStand].n) ?? best;
   if (!best && Math.hypot(bx - ECRAN.x, by - ECRAN.y) < ECRAN.r + 1.2) best = { n: 0, nom: 'Écran courbe : accueil' };
   const key = best ? best.n : '';
   if (key === badgeKey) return;

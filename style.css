@@ -692,3 +692,53 @@ kbd {
   .welcome-touch { display: block; }
   .welcome-mouse { display: none; }
 }
+
+/* Flèches de stand en stand */
+.stand-nav {
+  position: fixed;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  z-index: 11;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: min(370px, calc(100vw - 20px));
+  padding: 5px;
+  border-radius: 999px;
+}
+#stand-name {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.stand-btn {
+  flex: none;
+  width: 44px;
+  height: 40px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 24px;
+  line-height: 1;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.stand-btn:hover { background: var(--accent-soft); }
+/* Écrans moyens : au-dessus des barres du bas */
+@media (max-width: 1150px) {
+  .stand-nav { bottom: 76px; }
+  .zoom-reset { bottom: 136px; }
+}
+/* Téléphone en portrait : au-dessus de Avant / Après et du gyroscope */
+@media (max-width: 720px) {
+  .stand-nav { bottom: calc(max(12px, env(safe-area-inset-bottom)) + 120px); }
+  .zoom-reset { bottom: calc(max(12px, env(safe-area-inset-bottom)) + 178px); }
+}
