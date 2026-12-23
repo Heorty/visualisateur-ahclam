@@ -12,7 +12,7 @@ import { DESCRIPTIONS } from './descriptions.js';
 // pour que l'entrée soit en Z = 0 et le fond en Z = -20,28 (axe long vers -Z, comme l'ancien visualiseur).
 // Conversion Blender (X, Y) → Three.js : x = 6,575 − Y ; z = −X ; y = hauteur.
 // ============================================================
-const MODEL_URL = './salle_d3_v16.glb';
+const MODEL_URL = './salle_d3_v17.glb';
 const RUINE_URL = './salle_d3_ruine.glb';  // état avant rénovation (ruine)
 const EYE_HEIGHT = 1.60;
 const ROOM_W = 13.15;   // largeur (Blender Y)
@@ -56,22 +56,22 @@ const PRESETS = {
 // rot = rotation Z de l'atelier ; avec |rot| = 90° l'emprise est tournée.
 // ------------------------------------------------------------
 const ATELIERS = [
-  { n: 1, nom: "Maquette de l'abbaye", x: 10.05, y: 10.445, l: 2.3, p: 2.05, rot: 180 },
-  { n: 2, nom: "Étude d'une arche", x: 5.05, y: 12.25, l: 1.3, p: 1.2, rot: 180 },
-  { n: 3, nom: "Lever, tirer, compter", x: 5.75, y: 6.75, l: 1.3, p: 1.2, rot: 0 },
-  { n: 4, nom: "Frise des ingénieurs, 910 à aujourd'hui", x: 0.6, y: 9.55, l: 5.8, p: 1.2, rot: -90 },
-  { n: 5, nom: "Dessine comme un ingénieur", x: 5.05, y: 1.0, l: 5.0, p: 0.7, rot: 0 },
-  { n: 6, nom: "Cobot et fabrication", x: 15.0, y: 3.95, l: 3.8, p: 2.5, rot: 0 },
-  { n: 7, nom: "Une pièce, mille ans d'outils", x: 7.15, y: 5.15, l: 5.3, p: 0.9, rot: 180 },
-  { n: 8, nom: "Jumeau numérique de D3", x: 3.6, y: 3.205, l: 1.7, p: 0.95, rot: 0 },
-  { n: 9, nom: "À vous : métiers et formations", x: 19.83, y: 3.1, l: 5.4, p: 0.9, rot: 90 },
-  { n: 10, nom: "Une usine en direct", x: 15.0, y: 0.85, l: 5.2, p: 0.9, rot: 0 },
-  { n: 11, nom: "Construire librement : eau et énergie", x: 8.15, y: 6.75, l: 2.6, p: 1.2, rot: 0 },
-  { n: 12, nom: "Charpentes : ça tient sans clou", x: 3.8, y: 9.35, l: 1.2, p: 0.8, rot: 0 },
+  { n: 1, nom: "Bâtir : mille ans de techniques", x: 9.55, y: 13.05, l: 6.0, p: 0.2, rot: 180 },
+  { n: 2, nom: "Maquette de l'abbaye", x: 10.05, y: 10.445, l: 2.3, p: 2.05, rot: 180 },
+  { n: 3, nom: "Construire librement : eau et énergie", x: 8.15, y: 6.75, l: 2.6, p: 1.2, rot: 0 },
+  { n: 4, nom: "Lever, tirer, compter", x: 5.75, y: 6.75, l: 1.3, p: 1.2, rot: 0 },
+  { n: 5, nom: "Étude d'une arche", x: 5.05, y: 12.25, l: 1.3, p: 1.2, rot: 180 },
+  { n: 6, nom: "Construire une arche", x: 3.65, y: 12.3, l: 1.2, p: 0.8, rot: 180 },
+  { n: 7, nom: "Charpentes : ça tient sans clou", x: 3.8, y: 9.35, l: 1.2, p: 0.8, rot: 0 },
+  { n: 8, nom: "Frise des ingénieurs, 910 à aujourd'hui", x: 0.6, y: 9.55, l: 5.8, p: 1.2, rot: -90 },
+  { n: 9, nom: "La vitrine des élèves", x: 0.4, y: 3.5, l: 5.0, p: 0.5, rot: -90 },
+  { n: 10, nom: "Jumeau numérique de D3", x: 3.6, y: 3.205, l: 1.7, p: 0.95, rot: 0 },
+  { n: 11, nom: "Dessine comme un ingénieur", x: 5.05, y: 1.0, l: 5.0, p: 0.7, rot: 0 },
+  { n: 12, nom: "Une pièce, mille ans d'outils", x: 7.15, y: 5.15, l: 5.3, p: 0.9, rot: 180 },
   { n: 13, nom: "Du bois au métal : la fonderie", x: 10.23, y: 1.57, l: 2.0, p: 2.14, rot: 90 },
-  { n: 14, nom: "La vitrine des élèves", x: 0.4, y: 3.5, l: 5.0, p: 0.5, rot: -90 },
-  { n: 15, nom: "Bâtir : mille ans de techniques", x: 9.55, y: 13.05, l: 6.0, p: 0.2, rot: 180 },
-  { n: 16, nom: "Construire une arche", x: 3.65, y: 12.3, l: 1.2, p: 0.8, rot: 180 },
+  { n: 14, nom: "Cobot et fabrication", x: 15.0, y: 3.95, l: 3.8, p: 2.5, rot: 0 },
+  { n: 15, nom: "Une usine en direct", x: 15.0, y: 0.85, l: 5.2, p: 0.9, rot: 0 },
+  { n: 16, nom: "À vous : métiers et formations", x: 19.83, y: 3.1, l: 5.4, p: 0.9, rot: 90 },
 ];
 // Bancs de repos (plan) : droits [x, y, longueur, profondeur] et banc courbe au dos de l'écran
 const BANCS = [[8.36, 0.8, 1.2, 0.4], [6.85, 2.95, 1.2, 0.4], [8.35, 2.95, 1.2, 0.4]];
@@ -85,22 +85,22 @@ for (const a of ATELIERS) {
 // « vers » = ce qu'on regarde (X, Y Blender), « h » = hauteur regardée.
 const STANDS = [
   { n: 0, vue: [19.5, 11.5], vers: [14.7, 8.3], h: 1.6 },
-  { n: 15, vue: [7.9, 11.2], vers: [9.9, 13.05], h: 1.3 },
-  { n: 1, vue: [10.05, 7.9], vers: [10.05, 10.3], h: 0.6 },
-  { n: 11, vue: [8.15, 8.7], vers: [8.15, 6.75], h: 0.9 },
-  { n: 3, vue: [5.6, 8.7], vers: [5.75, 6.75], h: 1.0 },
-  { n: 2, vue: [5.05, 10.0], vers: [5.05, 12.25], h: 0.8 },
-  { n: 16, vue: [3.65, 10.2], vers: [3.65, 12.3], h: 0.8 },
-  { n: 12, vue: [3.8, 10.7], vers: [3.8, 9.35], h: 0.8 },
-  { n: 4, vue: [3.0, 8.0], vers: [0.6, 8.5], h: 1.3 },
-  { n: 14, vue: [2.3, 4.6], vers: [0.4, 3.5], h: 0.8 },
-  { n: 8, vue: [3.6, 4.8], vers: [3.6, 3.2], h: 0.4 },
-  { n: 5, vue: [5.3, 2.6], vers: [4.8, 0.9], h: 0.8 },
-  { n: 7, vue: [7.6, 3.7], vers: [7.15, 5.15], h: 0.9 },
+  { n: 1, vue: [7.9, 11.2], vers: [9.9, 13.05], h: 1.3 },
+  { n: 2, vue: [10.05, 7.9], vers: [10.05, 10.3], h: 0.6 },
+  { n: 3, vue: [8.15, 8.7], vers: [8.15, 6.75], h: 0.9 },
+  { n: 4, vue: [5.6, 8.7], vers: [5.75, 6.75], h: 1.0 },
+  { n: 5, vue: [5.05, 10.0], vers: [5.05, 12.25], h: 0.8 },
+  { n: 6, vue: [3.65, 10.2], vers: [3.65, 12.3], h: 0.8 },
+  { n: 7, vue: [3.8, 10.7], vers: [3.8, 9.35], h: 0.8 },
+  { n: 8, vue: [3.0, 8.0], vers: [0.6, 8.5], h: 1.3 },
+  { n: 9, vue: [2.3, 4.6], vers: [0.4, 3.5], h: 0.8 },
+  { n: 10, vue: [3.6, 4.8], vers: [3.6, 3.2], h: 0.4 },
+  { n: 11, vue: [5.3, 2.6], vers: [4.8, 0.9], h: 0.8 },
+  { n: 12, vue: [7.6, 3.7], vers: [7.15, 5.15], h: 0.9 },
   { n: 13, vue: [8.6, 3.4], vers: [10.3, 1.3], h: 0.8 },
-  { n: 6, vue: [12.6, 3.6], vers: [14.8, 3.9], h: 1.0 },
-  { n: 10, vue: [13.3, 2.9], vers: [14.8, 0.8], h: 0.9 },
-  { n: 9, vue: [17.0, 3.1], vers: [19.9, 3.1], h: 1.4 },
+  { n: 14, vue: [12.6, 3.6], vers: [14.8, 3.9], h: 1.0 },
+  { n: 15, vue: [13.3, 2.9], vers: [14.8, 0.8], h: 0.9 },
+  { n: 16, vue: [17.0, 3.1], vers: [19.9, 3.1], h: 1.4 },
 ];
 for (const s of STANDS) {
   PRESETS[`stand${s.n}`] = { pos: bl(...s.vue), target: bl(...s.vers).setY(s.h) };
@@ -1377,7 +1377,9 @@ function drawMinimap() {
     ctx.lineWidth = 1;
     ctx.strokeRect(rx, ry, rw2, rh2);
     ctx.fillStyle = '#fff3d6';
-    ctx.fillText(String(a.n), rx + rw2 / 2, ry + rh2 / 2);
+    // Panneau mural très fin : le numéro se place à côté pour rester lisible
+    const aside = rw2 < 6 ? (rx < ctx.canvas.clientWidth / 2 ? 8 : -8) : 0;
+    ctx.fillText(String(a.n), rx + rw2 / 2 + aside, ry + rh2 / 2);
   }
   ctx.textBaseline = 'alphabetic';
 

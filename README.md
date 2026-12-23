@@ -11,7 +11,7 @@ Version reprise du visualiseur de l'amphi du cloître ([Heorty/visualisateur-amp
 - **Mini-carte 2D** : plan de la salle (murs, fenêtres, portes, pièce phare, écran d'accueil), cliquable pour se téléporter.
 - **Mobile** : un toucher bref fait avancer jusqu’à l’endroit visé (devant l’objet touché), glisser pour regarder, pincer pour zoomer (molette sur ordinateur), gyroscope (`DeviceOrientationEvent`).
 - **Accueil** : un écran explique les commandes à la première visite (différent sur téléphone et sur ordinateur) ; le bouton « ? » le rouvre.
-- **Flèches ‹ ›** : passer de stand en stand dans l'ordre de la visite (accueil, 15, 1, 11, 3, 2, 16, 12, 4, 14, 8, 5, 7, 13, 6, 10, 9). Le trajet contourne meubles, écran et poteaux.
+- **Flèches ‹ ›** : passer de stand en stand dans l'ordre de la visite (accueil puis ateliers 1 à 16). Le trajet contourne meubles, écran et poteaux.
 - Hauteur des yeux fixée à 1,60 m, déplacements bornés dans la salle.
 
 ## Structure du dépôt
@@ -21,7 +21,7 @@ Version reprise du visualiseur de l'amphi du cloître ([Heorty/visualisateur-amp
 ├── index.html                  # Page principale + HUD
 ├── style.css                   # Styles (glassmorphism, mini-carte, responsive)
 ├── app.js                      # Scène Three.js, contrôles, points de vue, mini-carte
-├── salle_d3_v16.glb             # Modèle « Après » exporté depuis Blender
+├── salle_d3_v17.glb             # Modèle « Après » exporté depuis Blender
 ├── salle_d3_ruine.glb          # Modèle « Avant »
 ├── descriptions.js             # Textes des ateliers
 ├── textures/                   # Parquet
@@ -30,7 +30,7 @@ Version reprise du visualiseur de l'amphi du cloître ([Heorty/visualisateur-amp
 
 ## Modèle 3D
 
-`salle_d3_v16.glb` est l'export allégé de la salle (version 16, 23/12/2026) : objets fusionnés par matériau, compression Draco, environ 170 000 triangles. Les positions des ateliers et le tracé au sol sont écrits dans `app.js`. Les textes du menu de proximité sont dans `descriptions.js`.
+`salle_d3_v17.glb` est l'export allégé de la salle (version 17, 23/12/2026) : objets fusionnés par matériau, compression Draco, environ 170 000 triangles. Les positions des ateliers et le tracé au sol sont écrits dans `app.js`. Les textes du menu de proximité sont dans `descriptions.js`.
 
 Repère : X ∈ [0 ; 20,28] m le long de la salle, Y ∈ [0 ; 13,15] m du mur des fenêtres au mur opposé. Dans `app.js`, la conversion Blender vers Three.js est faite par `bl(x, y)`.
 
@@ -53,4 +53,4 @@ Puis ouvrir `http://localhost:8000`.
 
 ## Avant / Après rénovation
 
-Le bouton **Avant / Après** bascule entre la ruine (`salle_d3_ruine.glb`, téléchargée au premier clic) et la salle rénovée (`salle_d3_v16.glb`). Les lumières du parcours sont coupées dans l'état « Avant ».
+Le bouton **Avant / Après** bascule entre la ruine (`salle_d3_ruine.glb`, téléchargée au premier clic) et la salle rénovée (`salle_d3_v17.glb`). Les lumières du parcours sont coupées dans l'état « Avant ».
