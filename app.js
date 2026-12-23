@@ -94,8 +94,8 @@ const STANDS = [
   { n: 12, vue: [3.8, 10.7], vers: [3.8, 9.35], h: 0.8 },
   { n: 4, vue: [3.0, 8.0], vers: [0.6, 8.5], h: 1.3 },
   { n: 14, vue: [2.3, 4.6], vers: [0.4, 3.5], h: 0.8 },
-  { n: 5, vue: [5.3, 2.6], vers: [4.8, 0.9], h: 0.8 },
   { n: 8, vue: [3.6, 4.8], vers: [3.6, 3.2], h: 0.4 },
+  { n: 5, vue: [5.3, 2.6], vers: [4.8, 0.9], h: 0.8 },
   { n: 7, vue: [7.6, 3.7], vers: [7.15, 5.15], h: 0.9 },
   { n: 13, vue: [8.6, 3.4], vers: [10.3, 1.3], h: 0.8 },
   { n: 6, vue: [12.6, 3.6], vers: [14.8, 3.9], h: 1.0 },
@@ -960,6 +960,98 @@ function landingSpot(free, hit) {
   return nearestFree(free, hit.x, hit.z);
 }
 
+// Plus court chemin entre deux points sans traverser meubles, écran ni poteaux
+function findPath(free, from, to) {
+  const a = isFree(free, from.x, from.z) ? from : nearestFree(free, from.x, from.z);
+  const b = isFree(free, to.x, to.z) ? to : nearestFree(free, to.x, to.z);
+  if (!a || !b) return null;
+  const [ai, aj] = cellOf(a.x, a.z), [bi, bj] = cellOf(b.x, b.z);
+  const start = aj * GRID_W + ai, goal = bj * GRID_W + bi;
+  const cost = new Float32Array(free.length).fill(Infinity);
+  const prev = new Int32Array(free.length).fill(-1);
+  const estimate = (k) => Math.hypot((k % GRID_W) - bi, Math.floor(k / GRID_W) - bj);
+  const heap = [[0, start]]; // tas binaire [priorité, case]
+  const push = (item) => {
+    let i = heap.push(item) - 1;
+    while (i && heap[(i - 1) >> 1][0] > item[0]) { heap[i] = heap[(i - 1) >> 1]; i = (i - 1) >> 1; }
+    heap[i] = item;
+  };
+  const pop = () => {
+    const top = heap[0], last = heap.pop();
+    if (heap.length) {
+      let i = 0;
+      for (let c = 1; c < heap.length; c = 2 * i + 1) {
+        if (c + 1 < heap.length && heap[c + 1][0] < heap[c][0]) c++;
+        if (heap[c][0] >= last[0]) break;
+        heap[i] = heap[c]; i = c;
+      }
+      heap[i] = last;
+    }
+    return top;
+  };
+  cost[start] = 0;
+  while (heap.length) {
+    const k = pop()[1];
+    if (k === goal) break;
+    const i = k % GRID_W, j = Math.floor(k / GRID_W);
+    for (let di = -1; di <= 1; di++) {
+      for (let dj = -1; dj <= 1; dj++) {
+        const x = i + di, y = j + dj;
+        if ((!di && !dj) || x < 0 || y < 0 || x >= GRID_W || y >= GRID_L) continue;
+        const n = y * GRID_W + x;
+        if (!free[n] || (di && dj && (!free[j * GRID_W + x] || !free[y * GRID_W + i]))) continue;
+        const c = cost[k] + (di && dj ? Math.SQRT2 : 1);
+        if (c < cost[n]) { cost[n] = c; prev[n] = k; push([c + estimate(n), n]); }
+      }
+    }
+  }
+  if (start !== goal && prev[goal] < 0) return null;
+  const cells = [];
+  for (let k = goal; k >= 0; k = k === start ? -1 : prev[k]) cells.push(centerOf(k % GRID_W, Math.floor(k / GRID_W)));
+  cells.reverse();
+  // Ne garder que les virages nécessaires
+  const visible = (p, q) => {
+    const steps = Math.ceil(Math.hypot(q.x - p.x, q.z - p.z) / (CELL / 3));
+    for (let t = 1; t < steps; t++) {
+      if (!isFree(free, p.x + ((q.x - p.x) * t) / steps, p.z + ((q.z - p.z) * t) / steps)) return false;
+    }
+    return true;
+  };
+  const path = [cells[0]];
+  for (let i = 0; i < cells.length - 1;) {
+    let j = cells.length - 1;
+    while (j > i + 1 && !visible(cells[i], cells[j])) j--;
+    path.push(cells[j]);
+    i = j;
+  }
+  return path;
+}
+
+// Passage d'un stand à l'autre : on contourne les obstacles, d'autant plus longtemps que c'est loin
+function walkAround() {
+  const model = eraModels[currentEra];
+  if (!model || !transition) return;
+  if (!freeGrids.has(model)) freeGrids.set(model, buildFreeGrid(model));
+  const { startPos, endPos } = transition;
+  const path = findPath(freeGrids.get(model), startPos, endPos);
+  if (!path) return;
+  const points = [startPos, ...path.slice(1, -1).map((q) => new THREE.Vector3(q.x, endPos.y, q.z)), endPos];
+  const lengths = [0];
+  for (let i = 1; i < points.length; i++) lengths.push(lengths[i - 1] + points[i].distanceTo(points[i - 1]));
+  const total = lengths[lengths.length - 1];
+  const turn = Math.abs(transition.endYaw - transition.startYaw);
+  transition.path = { points, lengths, total };
+  transition.duration = THREE.MathUtils.clamp(Math.max(total / 4.5, turn / 2.6), 0.9, 2.8);
+}
+
+function alongPath({ points, lengths, total }, t, out) {
+  const d = t * total;
+  let i = 1;
+  while (i < points.length - 1 && lengths[i] < d) i++;
+  const span = lengths[i] - lengths[i - 1];
+  return out.lerpVectors(points[i - 1], points[i], span ? (d - lengths[i - 1]) / span : 1);
+}
+
 // Repère visuel bref à l'arrivée
 const marker = new THREE.Mesh(
   new THREE.RingGeometry(0.28, 0.42, 40).rotateX(-Math.PI / 2),
@@ -1206,6 +1298,7 @@ function stepStand(step) {
   const from = currentStand ?? nearestStand();
   currentStand = (from + step + STANDS.length) % STANDS.length;
   goToPreset(`stand${STANDS[currentStand].n}`, 0.9);
+  walkAround();
   needsRender = true;
 }
 document.getElementById('btn-stand-prev').addEventListener('click', () => stepStand(-1));
@@ -1438,8 +1531,10 @@ function animate() {
   if (transition) {
     transition.elapsed += dt;
     const rawT = THREE.MathUtils.clamp(transition.elapsed / transition.duration, 0, 1);
-    const t = easeInOutCubic(rawT);
-    camera.position.lerpVectors(transition.startPos, transition.endPos, t);
+    // Sur un trajet, courbe plus douce : pas de pointe de vitesse au milieu
+    const t = transition.path ? (1 - Math.cos(Math.PI * rawT)) / 2 : easeInOutCubic(rawT);
+    if (transition.path) alongPath(transition.path, t, camera.position);
+    else camera.position.lerpVectors(transition.startPos, transition.endPos, t);
     if (!gyroEnabled) {
       yaw = THREE.MathUtils.lerp(transition.startYaw, transition.endYaw, t);
       pitch = THREE.MathUtils.lerp(transition.startPitch, transition.endPitch, t);

@@ -11,7 +11,7 @@ Version reprise du visualiseur de l'amphi du cloître ([Heorty/visualisateur-amp
 - **Mini-carte 2D** : plan de la salle (murs, fenêtres, portes, pièce phare, écran d'accueil), cliquable pour se téléporter.
 - **Mobile** : un toucher bref fait avancer jusqu’à l’endroit visé (devant l’objet touché), glisser pour regarder, pincer pour zoomer (molette sur ordinateur), gyroscope (`DeviceOrientationEvent`).
 - **Accueil** : un écran explique les commandes à la première visite (différent sur téléphone et sur ordinateur) ; le bouton « ? » le rouvre.
-- **Flèches ‹ ›** : passer de stand en stand dans l'ordre de la visite (accueil, 15, 1, 11, 3, 2, 16, 12, 4, 14, 5, 8, 7, 13, 6, 10, 9).
+- **Flèches ‹ ›** : passer de stand en stand dans l'ordre de la visite (accueil, 15, 1, 11, 3, 2, 16, 12, 4, 14, 8, 5, 7, 13, 6, 10, 9). Le trajet contourne meubles, écran et poteaux.
 - Hauteur des yeux fixée à 1,60 m, déplacements bornés dans la salle.
 
 ## Structure du dépôt
